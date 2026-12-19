@@ -375,6 +375,7 @@ pub fn build() -> Kernel<App> {
     );
     #[cfg(not(target_arch = "wasm32"))]
     b.register_slot(&crate::servers::sidecar::VERSION_NOTICE);
+    b.register_slot(&crate::view::library::LIBRARY);
     #[cfg(all(not(target_arch = "wasm32"), feature = "stories"))]
     b.register_slot(&crate::open_story::OPEN_DEMO);
     #[cfg(not(target_arch = "wasm32"))]

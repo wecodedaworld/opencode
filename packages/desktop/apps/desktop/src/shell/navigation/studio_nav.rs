@@ -10,13 +10,14 @@ use rune::{Color, El, Icon, TextStyle, Tx, col, el, row, text};
 use rune_theme_opencode::icons as ic;
 
 use crate::App;
+use crate::view::library::FullPage;
 use crate::settings::pages::Page;
 
 /// Where Open Design serves itself once started (its QUICKSTART's daemon address).
 const OPEN_DESIGN_URL: &str = "http://127.0.0.1:7456";
 const ACCOUNT_ANCHOR: &str = "studio-account";
 
-/// Lucide `plus`, `plug` and `palette` (ISC licence, lucide.dev).
+/// Lucide `plus`, `plug`, `images` and `palette` (ISC licence, lucide.dev).
 macro_rules! lucide {
     ($id:ident, $name:literal, $body:literal) => {
         static $id: Icon = Icon { name: $name, view: 24.0, body: concat!(r#"<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">"#, $body, "</g>") };
@@ -24,21 +25,34 @@ macro_rules! lucide {
 }
 lucide!(PLUS, "studio-nav-plus", r#"<path d="M5 12h14"/><path d="M12 5v14"/>"#);
 lucide!(PLUG, "studio-nav-plug", r#"<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>"#);
+lucide!(IMAGES, "studio-nav-images", r#"<path d="M18 22H4a2 2 0 0 1-2-2V6"/><path d="m22 13-1.296-1.296a2.41 2.41 0 0 0-3.408 0L11 18"/><circle cx="12" cy="8" r="2"/><rect width="16" height="16" x="6" y="2" rx="2"/>"#);
 lucide!(PALETTE, "studio-nav-palette", r#"<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>"#);
 
 /// The rows above Projects and Recent.
-pub(super) fn actions(p: &Pal, auto_active: bool) -> El {
+pub(super) fn actions(p: &Pal, auto_active: bool, page: FullPage) -> El {
     let btn = super::list::action_btn;
+    let library_active = auto_active && page == FullPage::Library;
+    let scheduled_active = auto_active && page == FullPage::Scheduled;
     col()
         .w_full()
         .gap(3.0)
         .child(btn(p, "nav-new", &PLUS, "New", false).on_press(|s: &mut App, tx: &mut Tx| s.new_session(tx)))
         .child(btn(p, "nav-search", &ic::MAGNIFYING_GLASS, "Search", false).on_press(App::open_session_search))
+        .child(btn(p, "nav-library", &IMAGES, "Library", library_active).on_press(crate::view::library::open))
         .child(btn(p, "nav-plugins", &PLUG, "Plugins", false).on_press(|s: &mut App, tx: &mut Tx| s.open_settings_page(Page::Extensions, tx)))
         .child(btn(p, "nav-design", &PALETTE, "Design", false).on_press(open_design))
         .child(
-            btn(p, "nav-automations", &crate::automations::CLOCK, "Scheduled", auto_active)
-                .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx)),
+            btn(p, "nav-automations", &crate::automations::CLOCK, "Scheduled", scheduled_active).on_press(|s: &mut App, tx: &mut Tx| {
+                // From the Library (same route) this switches pages instead of closing the route.
+                let lib = s.kernel.slots.get_mut(&crate::view::library::LIBRARY);
+                let from_library = lib.page == FullPage::Library;
+                lib.page = FullPage::Scheduled;
+                if from_library && *s.route == crate::Route::Automations && !s.settings_open() {
+                    tx.instant();
+                    return;
+                }
+                crate::automations::toggle(s, tx)
+            }),
         )
 }
 

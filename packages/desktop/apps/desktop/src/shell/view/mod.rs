@@ -19,6 +19,7 @@ use crate::pickers::Kind;
 mod chrome;
 mod composer;
 pub(crate) mod draft;
+pub(crate) mod library;
 pub(crate) mod draft_location;
 mod header;
 mod header_fit;
@@ -570,6 +571,7 @@ fn shell(s: &App, cx: &mut Cx<App>, zoom: f32) -> El {
                     .unwrap_or([0.0, 0.0]),
             ),
             Route::Home => home::connection(s, p),
+            Route::Automations if library::showing(s) => library::page(s, p, [panel_sz.0, panel_sz.1]),
             Route::Automations => automations_region(s, p, [panel_sz.0, panel_sz.1]),
             Route::Session { id, .. } => session_page(s, p, id),
             Route::Draft(_) => draft_region(s, p, panel_sz),

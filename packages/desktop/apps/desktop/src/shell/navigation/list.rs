@@ -269,16 +269,19 @@ pub fn view(s: &App, p: &Pal) -> El {
     // `s.home_shown()` retains the single tracked `s.route` read outside `rune::memo` so
     // `sidebar-list` stays subscribed to `Route::Session` selection changes.
     let auto_active = *rune::Tracked::untracked(&s.route) == Route::Automations && !s.settings_open();
+    // Studio's Library shares the Automations route; which page shows decides which row lights.
+    let page = s.kernel.slots.untracked(&crate::view::library::LIBRARY).page;
     let home_active = s.home_shown();
     let actions_ver = (
         (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),
         opencode_i18n::locale().id(),
         home_active,
         auto_active,
+        page == crate::view::library::FullPage::Library,
     );
     let actions = rune::memo("nav-sessions-actions", actions_ver, || {
         if p.studio.is_some() {
-            return super::studio_nav::actions(p, auto_active);
+            return super::studio_nav::actions(p, auto_active, page);
         }
         let new_btn = action_btn(p, "nav-new", &ic::EDIT, t!("command.session.new"), false);
         let home = action_btn(p, "nav-home", &crate::view::sidebar::pinned_area::SESSIONS_STACK, t!("home.title"), home_active);
