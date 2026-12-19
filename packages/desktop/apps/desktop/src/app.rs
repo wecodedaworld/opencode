@@ -742,6 +742,9 @@ impl App {
         if home && crate::projects::home::is_verifying(self) {
             return;
         }
+        if crate::view::draft::new_opens_chat() {
+            return self.start_scratch(start_location::Scratch::New, tx);
+        }
         let scratch = start_location::scratch_default(self);
         let here = if home && let Some(dir) = crate::projects::home::selected_directory(self) {
             Some(start_location::Here::Selected(dir))

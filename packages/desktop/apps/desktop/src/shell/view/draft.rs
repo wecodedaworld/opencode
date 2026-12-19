@@ -124,6 +124,7 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
     let draft_h = rune::memo::layout_with("draft", |r| r[3]).or(fallback_h);
     // Studio sits its greeting and composer lower, near the middle, as Codex's home does.
     let studio = p.studio.is_some();
+    let chat = studio && chat_mode(s);
     let above_h = draft_h.map(|h| if studio { (0.38 * h - 48.0 - GREETING_H).max(0.0) } else { (0.25375 * h - 48.0).max(0.0) });
     let max_w = if studio { 720.0 } else { 880.0 };
     // Isolate `draft-composer` from raw `panel_sz`: only the folder path visibility
@@ -137,7 +138,7 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
         slot.last_draft_chrome_stamp
             .set((!missing && !egg).then(|| super::composer::composer_chrome_stamp_hash(s)));
     }
-    let wrap = rune::region_with("draft-composer", (composer_stamp(s, p), show_folder), || {
+    let wrap = rune::region_with("draft-composer", (composer_stamp(s, p), show_folder, chat), || {
         let primary = if missing {
             crate::location_missing::panel(s, p).max_w(max_w)
         } else if !egg
@@ -157,11 +158,12 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
         );
         // Sibling region keeps `has_retained` from propagating onto the location bar; the inner
         // wrapper preserves `"location"` as the row's layout key for `draft_location::folder`.
-        let location = rune::region_with("draft-location", location_inputs, || {
+        // Studio's Chat mode has no project, so there's nothing to say where it starts.
+        let location = rune::region_with("draft-location", (location_inputs, chat), || {
             col()
                 .transition(rune::Transition::none())
                 .w_full()
-                .child(super::draft_location::location(s, p, show_folder))
+                .children((!chat).then(|| super::draft_location::location(s, p, show_folder)))
         });
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -196,7 +198,8 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
         .key("draft-content")
         .w_full()
         .max_w(max_w)
-        .child(if studio { greeting(p) } else { crate::egg::view::wordmark(s, p, width, above_h.map(|a| 48.0 + a), p.dark) })
+        .children(studio.then(|| mode_switch(p, chat)))
+        .child(if studio { greeting(p, chat) } else { crate::egg::view::wordmark(s, p, width, above_h.map(|a| 48.0 + a), p.dark) })
         .children((!draft_pills.is_empty()).then(|| {
             row().key("activity-lane").w_full().mt(16.0).mb(-24.0).gap(6.0).center_y().children(draft_pills)
         }))
@@ -244,11 +247,79 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
 const GREETING_H: f32 = 36.0;
 
 /// Studio's home greeting in place of the wordmark, as Codex greets a new chat.
-fn greeting(p: &Pal) -> El {
+fn greeting(p: &Pal, chat: bool) -> El {
+    let line = if chat { "What's on your mind?" } else { "What should we build today?" };
     row()
         .key("studio-greeting")
         .w_full()
         .h(GREETING_H)
         .center()
-        .child(text("What should we build today?").font(rune::TextStyle::new(28.0, 440.0).lh(GREETING_H)).color(p.text))
+        .child(text(line).font(rune::TextStyle::new(28.0, 440.0).lh(GREETING_H)).color(p.text))
+}
+
+const MODE_NS: &str = "studio";
+const MODE_KEY: &str = "mode";
+
+/// A Studio home is in Chat mode when its draft starts in a scratch folder: no project.
+fn chat_mode(s: &App) -> bool {
+    opencode_kit::path::is_scratch(s.draft_dir())
+}
+
+/// Whether New should open a chat rather than a project session: the person last picked Chat
+/// on Studio's home.
+pub(crate) fn new_opens_chat() -> bool {
+    opencode_ui::themes::studio_active() && crate::storage::json(MODE_NS, MODE_KEY).is_some_and(|v| v == "chat")
+}
+
+/// Studio's Chat / Code switch above the greeting, as Claude's home switches modes. Chat moves
+/// the draft to a fresh scratch folder; Code moves it back to the last used project.
+fn mode_switch(p: &Pal, chat: bool) -> El {
+    let selected = p.studio.map_or(p.pressed, |st| st.composer);
+    let segment = |key: &'static str, label: &'static str, on: bool| {
+        row()
+            .key(key)
+            .role("tab")
+            .label_static(label)
+            .a11y_selected(on)
+            .h(28.0)
+            .px(14.0)
+            .center()
+            .radius(8.0)
+            .fill(if on { selected } else { rune::Color::TRANSPARENT })
+            .hover(if on { selected } else { p.hover })
+            .press(p.pressed)
+            .child(text(label).font(rune::TextStyle::new(13.0, 520.0).lh(16.0)).color(if on { p.text } else { p.muted }))
+    };
+    let chat_btn = segment("studio-mode-chat", "Chat", chat).on_press(|s: &mut App, tx: &mut Tx| {
+        crate::storage::set_json(MODE_NS, MODE_KEY, &serde_json::json!("chat"));
+        s.start_scratch(crate::start_location::Scratch::Chat, tx);
+    });
+    let code_btn = segment("studio-mode-code", "Code", !chat).on_press(|s: &mut App, tx: &mut Tx| {
+        crate::storage::set_json(MODE_NS, MODE_KEY, &serde_json::json!("code"));
+        if !chat_mode(s) {
+            return;
+        }
+        match s.last_used_project().or_else(|| s.projects.first()).map(|p| p.directory.clone()) {
+            Some(dir) => s.set_draft_dir(dir),
+            None => s.open_project_switcher(),
+        }
+        tx.settle();
+    });
+    row()
+        .key("studio-mode-row")
+        .w_full()
+        .mb(20.0)
+        .center()
+        .child(
+            row()
+                .key("studio-mode")
+                .role("tablist")
+                .label_static("Mode")
+                .px(3.0).py(3.0)
+                .gap(2.0)
+                .radius(11.0)
+                .fill(p.layer2)
+                .child(chat_btn)
+                .child(code_btn),
+        )
 }

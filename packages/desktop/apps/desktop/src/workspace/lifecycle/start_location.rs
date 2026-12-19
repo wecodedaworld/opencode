@@ -168,12 +168,17 @@ pub(crate) fn scratch_default(s: &App) -> bool {
 pub(crate) enum Scratch {
     New,
     Pick,
+    /// Studio's Chat switch: move the open draft to a fresh scratch folder, no picker involved.
+    Chat,
 }
 
 impl App {
     /// A remote server owns its folders. Keep the original draft and its contents until
     /// that server replies, ignoring the reply if the user left or dismissed the picker.
     pub(crate) fn start_scratch(&mut self, action: Scratch, tx: &mut rune::Tx) {
+        if matches!(action, Scratch::Chat) && opencode_kit::path::is_scratch(self.draft_dir()) {
+            return;
+        }
         if matches!(action, Scratch::Pick) && opencode_kit::path::is_scratch(self.draft_dir()) {
             self.close_project_switcher(true);
             return;
@@ -188,6 +193,7 @@ impl App {
                     s.close_project_switcher(true);
                     s.set_draft_dir(dir);
                 }
+                Scratch::Chat => s.set_draft_dir(dir),
             }
         };
         if !self.live() {
