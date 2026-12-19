@@ -158,17 +158,14 @@ fn packaged() -> bool {
     !cfg!(debug_assertions)
 }
 
-/// The CLI source to run in a development build: `OPENCODE_DESKTOP_CLI_DEV`, else the checkout
-/// this build came from (`build.rs`), so an installed fork build runs its own server.
+/// The CLI source to run in a development build (`OPENCODE_DESKTOP_CLI_DEV`). An installed fork
+/// build uses the compiled CLI that `scripts/update-from-fork.sh` puts in `~/.opencode/bin`
+/// instead: run from source, the server takes over a minute to start.
 fn dev_cli_dir(env: &BTreeMap<String, String>) -> Option<String> {
     if packaged() {
         return None;
     }
-    if let Some(dir) = env.get("OPENCODE_DESKTOP_CLI_DEV").filter(|s| !s.is_empty()) {
-        return Some(dir.clone());
-    }
-    let dir = Path::new(option_env!("OPENCODE_SOURCE_DIR")?).join("../cli");
-    dir.join("src/index.ts").is_file().then(|| dir.to_string_lossy().into_owned())
+    env.get("OPENCODE_DESKTOP_CLI_DEV").filter(|s| !s.is_empty()).cloned()
 }
 
 /// Runs the CLI from source with Bun. An app opened from Finder has no shell `PATH`, so Bun's

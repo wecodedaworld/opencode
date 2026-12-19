@@ -14,5 +14,11 @@ echo "== $(date '+%F %T') updating $(git -C "$ROOT" rev-parse --abbrev-ref HEAD)
 git -C "$ROOT" pull --ff-only || { notify "Update stopped: the code on this Mac has changes that clash with GitHub. Details in ~/Library/Logs/OpenCode/fork-update.log"; exit 1; }
 # The server runs from this checkout too, so its packages follow the pull.
 ( cd "$ROOT/../.." && bun install && git checkout -- bun.lock ) || { notify "Update stopped: couldn't install the server's packages. Details in ~/Library/Logs/OpenCode/fork-update.log"; exit 1; }
+# The app runs the OpenCode server from ~/.opencode/bin, so rebuild that from this checkout too,
+# then stop the old one; the app starts the new one.
+( cd "$ROOT/../cli" && bun run script/build.ts --single --skip-web-ui --skip-install ) || { notify "Update stopped: the server didn't build. Details in ~/Library/Logs/OpenCode/fork-update.log"; exit 1; }
+mkdir -p "$HOME/.opencode/bin"
+cp "$ROOT/../cli/dist/cli-$(uname -s | tr A-Z a-z)-$(uname -m | sed s/x86_64/x64/)/bin/opencode" "$HOME/.opencode/bin/opencode.new" && mv -f "$HOME/.opencode/bin/opencode.new" "$HOME/.opencode/bin/opencode" || { notify "Update stopped: couldn't install the new server."; exit 1; }
+"$HOME/.opencode/bin/opencode" service stop || true
 "$HERE/dev.sh" "$@" || { notify "Update stopped: the new version didn't build. Details in ~/Library/Logs/OpenCode/fork-update.log"; exit 1; }
 echo "== $(date '+%F %T') done"

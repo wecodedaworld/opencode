@@ -88,7 +88,7 @@ pub fn check() -> bool {
                 Effect::Fetch => send(Event::Fetched(fetch(dir))),
                 Effect::Ask(n) => {
                     let changes = if n == 1 { "1 new change".to_owned() } else { format!("{n} new changes") };
-                    let body = format!("{changes} on GitHub. Update now? OpenCode rebuilds in the background and restarts when it is ready, which takes a few minutes.");
+                    let body = format!("{changes} on GitHub. Update now? OpenCode rebuilds in the background and restarts when it is ready, which can take 10 to 20 minutes.");
                     send(Event::Answered(dialog::confirm(TITLE, &body, "Update", "Later")))
                 }
                 Effect::Tell(kind, message) => {
