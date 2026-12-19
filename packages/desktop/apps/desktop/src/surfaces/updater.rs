@@ -161,6 +161,11 @@ pub fn check_with_dialog(s: &mut App) {
         use std::sync::atomic::Ordering;
         use opencode_feature_updater::dialog;
 
+        // A build from a git checkout updates from its GitHub fork, not the official feed.
+        #[cfg(target_os = "macos")]
+        if super::fork_update::check() {
+            return;
+        }
         if opencode_feature_updater::is_suppressed() {
             return;
         }
@@ -326,6 +331,11 @@ pub(crate) fn sync_install_on_quit_pref() {
 /// Starts the update service after the first frame when this build updates itself.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn start_if_packaged(s: &mut App) {
+    // The official feed would replace a build made from this fork with OpenCode's own.
+    #[cfg(target_os = "macos")]
+    if super::fork_update::active() {
+        return;
+    }
     sync_auto_check_pref();
     sync_install_on_quit_pref();
     opencode_feature_updater::start_if_packaged(s);
@@ -480,6 +490,16 @@ pub(crate) fn run_menu(s: &mut App) {
         MenuItem::Restart(_) | MenuItem::Download(_) if !opencode_feature_updater::is_suppressed() => progress::install(s),
         _ => check_with_dialog(s),
     }
+}
+
+/// Whether Check for Updates can run: the official updater, or a build that updates from its
+/// GitHub fork (`fork_update.rs`).
+pub(crate) fn can_check() -> bool {
+    #[cfg(target_os = "macos")]
+    if super::fork_update::active() {
+        return true;
+    }
+    shared_enabled()
 }
 
 /// Staged or required update version string while an update pill is shown (`None` otherwise or on `wasm32`).

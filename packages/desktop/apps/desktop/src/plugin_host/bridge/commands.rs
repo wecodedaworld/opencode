@@ -179,7 +179,7 @@ pub(in crate::plugin_host) fn run_with_on_ran(
 ) -> SlashRun {
     // The palette's and Settings' Check for Updates run the host's own check with its progress
     // toast, as the app menu's does, without waking `updater`'s VM.
-    if id == "updater.check" && services::app::channel() != opencode_plugin_spec::Channel::Beta && crate::updater::shared_enabled() {
+    if id == "updater.check" && services::app::channel() != opencode_plugin_spec::Channel::Beta && crate::updater::can_check() {
         crate::updater::check_with_dialog(app);
         // Its toast shows in this frame, not at the worker's next wake.
         tx.animated();
@@ -641,7 +641,7 @@ pub(crate) fn eval_menubar_enabled(app: Option<&App>, script: &dyn LiveVm, key: 
 /// App menu items plugin app halves add, evaluating dynamic `enabled` predicates on live halves
 /// inside `cx::enter(app, ...)` when `app` is available.
 pub fn menubar_items_in(app: Option<&App>) -> Vec<MenubarRow> {
-    let updater_on = crate::updater::shared_enabled();
+    let updater_on = crate::updater::can_check();
     let running = app_half::each(|a| {
         let snap: Vec<_> = a.half.contribs.borrow().menubar_items.iter().map(|c| (c.key, c.spec.clone(), c.f("enabled").cloned())).collect();
         Some(snap.into_iter().map(|(k, s, f)| menubar_row(k, &s, eval_menubar_enabled(app, &*a.script, k, s.enabled, f.as_ref(), updater_on))).collect::<Vec<_>>())

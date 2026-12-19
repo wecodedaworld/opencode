@@ -10,6 +10,8 @@ pub mod office;
 pub mod review;
 pub(crate) mod split;
 pub mod terminal;
+#[cfg(target_os = "macos")]
+pub mod fork_update;
 pub mod updater;
 
 // The registration macro emits a linker section. Keep it outside Automations,

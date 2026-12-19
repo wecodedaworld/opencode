@@ -59,6 +59,11 @@ fn main() {
     let out_path = std::path::Path::new(&out_dir);
     let packaged = env("OPENCODE_RUNE_BUILD_CHANNEL").is_some_and(|c| c != "local")
         || env("OPENCODE_RUNE_PACKAGED").as_deref() == Some("1");
+    // A local build remembers the checkout it came from, so Update can pull the fork it was
+    // built from and rebuild (`src/surfaces/fork_update.rs`). Packaged builds update from the feed.
+    if !packaged && let Some(root) = manifest_path.ancestors().nth(2) {
+        println!("cargo:rustc-env=OPENCODE_SOURCE_DIR={}", root.display());
+    }
     let track_git_head = packaged || env("OPENCODE_RUNE_TRACK_GIT_HEAD").as_deref() == Some("1");
     let release_profile = std::env::var_os("CARGO_CFG_DEBUG_ASSERTIONS").is_none();
     let wasm = env("CARGO_CFG_TARGET_ARCH").as_deref() == Some("wasm32");
