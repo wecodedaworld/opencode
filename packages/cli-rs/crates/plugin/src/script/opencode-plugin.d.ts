@@ -5128,6 +5128,15 @@ declare module "opencode:plugin" {
           agents?: Record<string, {
             model?: ConfigModelShort | null
           }>
+          mcp?: Record<string, McpLocalConfigEncoded | McpRemoteConfigEncoded | null>
+          plugins?: {
+            add?: string[]
+            remove?: string[]
+          }
+          skills?: {
+            add?: string[]
+            remove?: string[]
+          }
           experimental?: {
             mcp_apps?: boolean | null
             env_secrets?: boolean | null

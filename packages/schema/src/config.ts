@@ -129,9 +129,23 @@ const AgentPatch = Schema.Struct({
   model: Schema.NullOr(ConfigModel.Short).pipe(optional),
 })
 
+const ListPatch = Schema.Struct({
+  add: Schema.String.pipe(Schema.Array, optional),
+  remove: Schema.String.pipe(Schema.Array, optional),
+})
+
 export const Patch = Schema.Struct({
   shell: Schema.NullOr(Schema.String).pipe(optional),
   agents: Schema.Record(Schema.NonEmptyString, AgentPatch).pipe(optional),
+  mcp: Schema.Record(Schema.NonEmptyString, Schema.NullOr(ConfigMCP.Server)).pipe(optional).annotate({
+    description: "MCP servers to add or replace by name; null removes the server from the global configuration.",
+  }),
+  plugins: ListPatch.pipe(optional).annotate({
+    description: "Plugin packages to add to or remove from the global configuration.",
+  }),
+  skills: ListPatch.pipe(optional).annotate({
+    description: "Skill paths or URLs to add to or remove from the global configuration.",
+  }),
   experimental: Schema.Struct({
     mcp_apps: Schema.NullOr(Schema.Boolean).pipe(optional),
     env_secrets: Schema.NullOr(Schema.Boolean).pipe(optional),

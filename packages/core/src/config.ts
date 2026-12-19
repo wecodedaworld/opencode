@@ -7,6 +7,7 @@ import { isRecord } from "@opencode/util/record"
 import { applyEdits, modify, type ParseError, parse } from "jsonc-parser"
 import { Context, Effect, FiberHandle, FiberMap, Layer, Option, PubSub, Ref, Schema, Semaphore, Stream } from "effect"
 import { Directory, Document, Info, type Patch, type Entry, Event } from "@opencode/schema/config"
+import type { ServerConfig } from "@opencode/schema/mcp"
 import { App } from "./app.js"
 import { Credential } from "./credential.js"
 import { FlagResolve } from "./flag/resolve.js"
@@ -658,8 +659,44 @@ function applyPatch(text: string, patch: Patch) {
     patch.experimental?.mcp_apps === undefined
       ? withAgents
       : editConfigJson(withAgents, ["experimental", "mcp_apps"], patch.experimental.mcp_apps ?? undefined)
-  if (patch.experimental?.env_secrets === undefined) return withMcpApps
-  return editConfigJson(withMcpApps, ["experimental", "env_secrets"], patch.experimental.env_secrets ?? undefined)
+  const withSecrets =
+    patch.experimental?.env_secrets === undefined
+      ? withMcpApps
+      : editConfigJson(withMcpApps, ["experimental", "env_secrets"], patch.experimental.env_secrets ?? undefined)
+  const withMcp = Object.entries(patch.mcp ?? {}).reduce(
+    (current, [name, server]) => applyMcpPatch(current, name, server),
+    withSecrets,
+  )
+  const withPlugins = patch.plugins ? applyListPatch(withMcp, "plugins", patch.plugins, pluginName) : withMcp
+  return patch.skills ? applyListPatch(withPlugins, "skills", patch.skills, (entry) => entry) : withPlugins
+}
+
+// Writes the native `mcp.servers.<name>` entry and drops a legacy V1 `mcp.<name>` entry of the
+// same name, which would otherwise merge with it and keep a removed server alive.
+function applyMcpPatch(text: string, name: string, server: ServerConfig | null) {
+  const legacy = name !== "servers" && name !== "timeout" ? editConfigJson(text, ["mcp", name], undefined) : text
+  const written = editConfigJson(legacy, ["mcp", "servers", name], server ?? undefined)
+  return server === null ? pruneEmptyObjectPath(written, ["mcp", "servers"]) : written
+}
+
+function applyListPatch(
+  text: string,
+  key: "plugins" | "skills",
+  patch: { readonly add?: readonly string[]; readonly remove?: readonly string[] },
+  nameOf: (entry: unknown) => unknown,
+) {
+  const parsed: unknown = parse(text, [], { allowTrailingComma: true })
+  const current: unknown[] = isRecord(parsed) && Array.isArray(parsed[key]) ? parsed[key] : []
+  const removed = new Set(patch.remove ?? [])
+  const kept = current.filter((entry) => !removed.has(String(nameOf(entry))))
+  const existing = new Set(kept.map((entry) => String(nameOf(entry))))
+  const next = [...kept, ...(patch.add ?? []).filter((entry) => entry.length > 0 && !existing.has(entry))]
+  if (next.length === current.length && next.every((entry, index) => entry === current[index])) return text
+  return editConfigJson(text, [key], next.length ? next : undefined)
+}
+
+function pluginName(entry: unknown) {
+  return isRecord(entry) ? entry.package : entry
 }
 
 function applyAgentModelPatch(text: string, id: string, model: string | null) {

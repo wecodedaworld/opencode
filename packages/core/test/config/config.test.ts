@@ -1,4 +1,5 @@
 import path from "path"
+import { parse } from "jsonc-parser"
 import fs from "fs/promises"
 import { describe, expect, test } from "bun:test"
 import { Duration, Arbitrary, Clock, Context, Effect, Fiber, Layer, Logger, Schema, Stream, Tracer } from "effect"
@@ -2532,6 +2533,57 @@ describe("Config", () => {
                 yield* Effect.promise(() => fs.readFile(path.join(global, "opencode.jsonc"), "utf8")),
               )
               expect(afterSecond).toEqual({ experimental: {} })
+            }).pipe(Effect.provide(testLayer(project, global))),
+          ),
+        )
+      }),
+    ),
+  )
+
+  it.live("adds and removes MCP servers, plugins and skill sources in the global config", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) => {
+        const global = path.join(tmp.path, "global")
+        const project = path.join(tmp.path, "project")
+        const file = path.join(global, "opencode.jsonc")
+        const read = () => Effect.promise(() => fs.readFile(file, "utf8"))
+        return Effect.promise(async () => {
+          await fs.mkdir(project, { recursive: true })
+          await fs.mkdir(global, { recursive: true })
+          await fs.writeFile(
+            file,
+            '{\n  // keep me\n  "mcp": { "legacy": { "type": "remote", "url": "https://old.example.com" } },\n  "plugins": ["a", { "package": "b" }]\n}\n',
+          )
+        }).pipe(
+          Effect.andThen(
+            Effect.gen(function* () {
+              const config = yield* Config.Service
+              yield* config.update!({
+                mcp: {
+                  legacy: { type: "remote", url: "https://new.example.com" },
+                  local: { type: "local", command: ["npx", "-y", "server"], environment: { TOKEN: "x" } },
+                },
+                plugins: { add: ["c", "a"], remove: ["b"] },
+                skills: { add: ["~/skills"] },
+              })
+              const added = yield* read()
+              expect(added).toContain("// keep me")
+              expect(parse(added)).toEqual({
+                mcp: {
+                  servers: {
+                    legacy: { type: "remote", url: "https://new.example.com" },
+                    local: { type: "local", command: ["npx", "-y", "server"], environment: { TOKEN: "x" } },
+                  },
+                },
+                plugins: ["a", "c"],
+                skills: ["~/skills"],
+              })
+              yield* config.update!({
+                mcp: { legacy: null, local: null },
+                plugins: { remove: ["a", "c"] },
+                skills: { remove: ["~/skills"] },
+              })
+              expect(parse(yield* read())).toEqual({})
             }).pipe(Effect.provide(testLayer(project, global))),
           ),
         )
