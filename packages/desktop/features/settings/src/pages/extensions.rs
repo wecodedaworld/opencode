@@ -19,6 +19,7 @@ use rune::{El, TextStyle, Tx, col, icon, row, rule, text};
 use rune_kit::{ButtonVariant, ControlSize};
 use rune_theme_opencode::icons as ic;
 
+use super::extensions_add::{self as add, Kind};
 use super::console_link::{ConsoleSources, console_signed_in, load_failed, mcp_row_parts, skill_name, skills_link};
 use super::plugin_update::{self, Effect as UpdateEffect, Event as UpdateEvent, State as UpdateState};
 use super::{BODY, ExtensionsTab, LINE, NAME, Page, catalog_with, header_with, page};
@@ -38,6 +39,8 @@ pub struct State {
     pub updates: UpdateState,
     /// Servers whose `/api/plugin/{check,update}` answered 404/405/501; cleared on reconnect.
     pub unsupported_update_servers: HashSet<ServerKey>,
+    /// The Add server / plugin / skill folder form.
+    pub add: add::Editor,
 }
 
 impl Default for State {
@@ -50,6 +53,7 @@ impl Default for State {
             sources: ConsoleSources::default(),
             updates: UpdateState::default(),
             unsupported_update_servers: HashSet::new(),
+            add: add::Editor::default(),
         }
     }
 }
@@ -252,11 +256,22 @@ fn extensions_page_frame(
 
 pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
     let tab = s.settings_pages().tab;
-    let (link, content) = match tab {
-        ExtensionsTab::Mcps => (manage(p), mcps::<H>(s, p)),
+    let (link, mut content) = match tab {
+        ExtensionsTab::Mcps => (add::add_button::<H>(p, Kind::Mcp), mcps::<H>(s, p)),
         ExtensionsTab::Plugins => (plugins_header_actions::<H>(s, p), plugins_body::<H>(s, p)),
-        ExtensionsTab::Skills => (skills_link::<H>(p, LINE), skills_body::<H>(s, p)),
+        ExtensionsTab::Skills => (
+            row().gap(12.0).center_y().child(skills_link::<H>(p, LINE)).child(add::add_button::<H>(p, Kind::Skill)),
+            skills_body::<H>(s, p),
+        ),
     };
+    let kind = match tab {
+        ExtensionsTab::Mcps => Kind::Mcp,
+        ExtensionsTab::Plugins => Kind::Plugin,
+        ExtensionsTab::Skills => Kind::Skill,
+    };
+    if let Some(form) = add::view::<H>(s, p, kind) {
+        content.insert(0, form);
+    }
     let extra = (tab == ExtensionsTab::Plugins).then(|| s.plugin_extensions_section(p)).flatten();
     let tab_id = match tab {
         ExtensionsTab::Mcps => "mcps",
@@ -339,10 +354,6 @@ fn tabs<H: SettingsHost + 'static>(p: &Pal, on: ExtensionsTab) -> El {
     tabs_bar(pills)
 }
 
-fn manage(p: &Pal) -> El {
-    text(t!("settings.extensions.manageConfig")).font(LINE).color(p.muted)
-}
-
 #[inline(never)]
 fn plugins_has_packages(st: &State) -> bool {
     st.plugins.as_ref().and_then(|r| r.as_ref().ok()).is_some_and(|list| list.iter().any(|pl| pl.package_source().is_some()))
@@ -361,7 +372,7 @@ fn plugins_header_actions<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
             .key("settings-plugins-check")
             .busy(checking)
     });
-    row().gap(12.0).center_y().child(manage(p)).children(check_btn)
+    row().gap(12.0).center_y().children(check_btn).child(add::add_button::<H>(p, Kind::Plugin))
 }
 
 /// `.settings-extension-row`: 56 pt tall with its rule. The last row has no rule.
@@ -412,9 +423,17 @@ fn mcps<H: SettingsHost + 'static>(s: &H, p: &Pal) -> Vec<El> {
     let n = list.len();
     let rows: Vec<El> = list.iter().enumerate().map(|(k, m)| {
         let (dot, name_el, badge, trailing) = mcp_row_parts(s, p, dir, &st.sources, "settings-mcp", m, NAME, true);
+        let trailing = match st.sources.managed(&m.name) {
+            Some(_) => trailing,
+            None => row().gap(8.0).center_y().child(add::remove_button::<H>(p, Kind::Mcp, &m.name)).child(trailing),
+        };
         extension_row(p, format!("settings-mcp-{}", m.name), dot, name_el, badge, Some(trailing), k + 1 == n)
     }).collect();
-    finish_with_sources::<H>(p, "settings-mcps", rows, st.sources.failed())
+    let mut out = finish_with_sources::<H>(p, "settings-mcps", rows, st.sources.failed());
+    if n == 0 && !matches!(st.add.phase, add::Phase::Editing { kind: Kind::Mcp, .. } | add::Phase::Saving { kind: Kind::Mcp }) {
+        out.insert(0, text("No MCP servers yet. Add one with a command, a URL, or the JSON from its README.").key("settings-mcps-empty").font(BODY).color(p.muted).wrap().w_full());
+    }
+    out
 }
 
 #[inline(never)]
@@ -456,6 +475,11 @@ fn plugins_body<H: SettingsHost + 'static>(s: &H, p: &Pal) -> Vec<El> {
                             .busy(v.updating)
                     })
                 }).flatten();
+                let remove = pl.package_source().map(|(target, _, _)| add::remove_button::<H>(p, Kind::Plugin, target));
+                let trailing = match (trailing, remove) {
+                    (None, None) => None,
+                    (t, r) => Some(row().gap(8.0).center_y().children(t).children(r)),
+                };
                 plugin_row(p, label, trailing, k + 1 == total)
             }).collect();
             if !rows.is_empty() {

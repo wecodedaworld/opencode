@@ -7,8 +7,10 @@ pub mod appearance;
 pub mod console_link;
 pub mod experimental;
 pub mod extensions;
+pub mod extensions_add;
 pub mod general;
 pub mod go_usage;
+pub mod mcp_import;
 pub mod models;
 pub mod notifications;
 pub mod plugin_update;
@@ -112,6 +114,7 @@ impl State {
         self.project.startup.focused = false;
         self.project.rename.focused = false;
         self.secrets.blur();
+        self.extensions.add.blur();
     }
 }
 

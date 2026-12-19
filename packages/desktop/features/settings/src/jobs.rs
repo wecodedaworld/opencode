@@ -13,7 +13,7 @@ use rune::Tx;
 use serde_json::{Value, json};
 
 use crate::host::SettingsHost;
-use crate::pages::extensions;
+use crate::pages::{extensions, extensions_add};
 use crate::pages::plugin_update;
 use crate::pages::project::Field as ProjectField;
 use crate::pages::project_extensions::{Lsp, SkillPairs, configured_lsps_entries};
@@ -34,6 +34,7 @@ pub enum SettingsJob {
 /// Off-thread server work executed by [`execute_request`].
 #[derive(Clone, Debug)]
 pub enum SettingsRequest {
+    PatchExtensions { server: ServerKey, body: Value, edit: extensions_add::Edit },
     LoadExtensions {
         server: ServerKey,
         active_dir: Option<String>,
@@ -188,6 +189,7 @@ pub enum McpAppsSaveError {
 
 #[derive(Clone, Debug)]
 pub enum SettingsReply {
+    ExtensionsPatched { server: ServerKey, edit: extensions_add::Edit, result: Result<(), String> },
     ExtensionsLoaded {
         server: ServerKey,
         plugins: Result<Vec<PluginInfo>, ()>,
@@ -356,6 +358,10 @@ async fn load_console_sources(srv: &Server, active_dir: Option<&str>, default_di
 /// Executes a [`SettingsRequest`] off the UI thread against `srv`.
 pub async fn execute_request(srv: &Server, request: SettingsRequest) -> SettingsReply {
     match request {
+        SettingsRequest::PatchExtensions { server, body, edit } => {
+            let result = srv.write("PATCH", "/api/experimental/config", Some(body)).await.map(|_| ()).map_err(|e| format_wire_error(&e));
+            SettingsReply::ExtensionsPatched { server, edit, result }
+        }
         SettingsRequest::LoadExtensions { server, active_dir, default_dir } => {
             let plugins = load_plugins(srv, None).await;
             // 503 until the server's plugins load; a list that still fails keeps the last one.
@@ -581,6 +587,7 @@ fn apply_plugins_list(host: &mut dyn SettingsHost, plugins: Result<Vec<PluginInf
 /// Applies a completed [`SettingsReply`] back onto `host` on the UI thread.
 pub fn apply_reply(host: &mut dyn SettingsHost, reply: SettingsReply, tx: &mut Tx) {
     match reply {
+        SettingsReply::ExtensionsPatched { server, edit, result } => extensions_add::apply_patched(host, server, edit, result, tx),
         SettingsReply::ExtensionsLoaded { server, plugins, skills, sources } => {
             if !check_extensions_server(host, &server, tx) {
                 return;
