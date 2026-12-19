@@ -111,17 +111,8 @@ pub(super) fn resolve_fast(env: &BTreeMap<String, String>, isolated: bool) -> Op
     {
         return Some(cli.command.clone());
     }
-    if !packaged()
-        && let Some(dev_dir) = env.get("OPENCODE_DESKTOP_CLI_DEV").map(String::as_str).filter(|s| !s.is_empty())
-    {
-        return Some(vec![
-            "bun".into(),
-            "run".into(),
-            "--cwd".into(),
-            dev_dir.into(),
-            "--define=OPENCODE_VERSION=process.env.OPENCODE_VERSION".into(),
-            "src/index.ts".into(),
-        ]);
+    if let Some(dev_dir) = dev_cli_dir(env) {
+        return Some(dev_command(&dev_dir));
     }
     if let Some(bundled) = find_bundled_cli(isolated) {
         return Some(vec![bundled.to_string_lossy().into_owned()]);
@@ -165,6 +156,30 @@ fn build_channel() -> &'static str {
 
 fn packaged() -> bool {
     !cfg!(debug_assertions)
+}
+
+/// The CLI source to run in a development build: `OPENCODE_DESKTOP_CLI_DEV`, else the checkout
+/// this build came from (`build.rs`), so an installed fork build runs its own server.
+fn dev_cli_dir(env: &BTreeMap<String, String>) -> Option<String> {
+    if packaged() {
+        return None;
+    }
+    if let Some(dir) = env.get("OPENCODE_DESKTOP_CLI_DEV").filter(|s| !s.is_empty()) {
+        return Some(dir.clone());
+    }
+    let dir = Path::new(option_env!("OPENCODE_SOURCE_DIR")?).join("../cli");
+    dir.join("src/index.ts").is_file().then(|| dir.to_string_lossy().into_owned())
+}
+
+/// Runs the CLI from source with Bun. An app opened from Finder has no shell `PATH`, so Bun's
+/// usual install locations come first.
+fn dev_command(dir: &str) -> Vec<String> {
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    let bun = [PathBuf::from("/opt/homebrew/bin/bun"), home.join(".bun/bin/bun"), PathBuf::from("/usr/local/bin/bun")]
+        .into_iter()
+        .find(|p| p.is_file())
+        .map_or_else(|| "bun".to_owned(), |p| p.to_string_lossy().into_owned());
+    vec![bun, "run".into(), "--cwd".into(), dir.into(), "--define=OPENCODE_VERSION=process.env.OPENCODE_VERSION".into(), "src/index.ts".into()]
 }
 
 fn executable_name() -> &'static str {
@@ -329,9 +344,7 @@ pub(super) fn clean_stages(staged_binary: &Path, running_version: Option<&str>, 
 
 fn resolve_uncached(env: &BTreeMap<String, String>, isolated: bool) -> Result<ResolvedCli, String> {
     // 1. Development CLI override (desktop-cli.ts:55-68).
-    if !packaged()
-        && let Some(dev_dir) = env.get("OPENCODE_DESKTOP_CLI_DEV").map(String::as_str).filter(|s| !s.is_empty())
-    {
+    if let Some(dev_dir) = dev_cli_dir(env) {
         let version = env
             .get("OPENCODE_VERSION")
             .cloned()
@@ -339,14 +352,7 @@ fn resolve_uncached(env: &BTreeMap<String, String>, isolated: bool) -> Result<Re
             .unwrap_or_else(|| "local".into());
         return Ok(ResolvedCli {
             version: Some(version),
-            command: vec![
-                "bun".into(),
-                "run".into(),
-                "--cwd".into(),
-                dev_dir.into(),
-                "--define=OPENCODE_VERSION=process.env.OPENCODE_VERSION".into(),
-                "src/index.ts".into(),
-            ],
+            command: dev_command(&dev_dir),
             staged_binary: None,
             bundled: true,
         });

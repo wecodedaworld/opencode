@@ -12,5 +12,7 @@ exec >>"$LOG" 2>&1
 notify() { osascript -e "display notification \"$1\" with title \"OpenCode\"" >/dev/null 2>&1 || true; }
 echo "== $(date '+%F %T') updating $(git -C "$ROOT" rev-parse --abbrev-ref HEAD)"
 git -C "$ROOT" pull --ff-only || { notify "Update stopped: the code on this Mac has changes that clash with GitHub. Details in ~/Library/Logs/OpenCode/fork-update.log"; exit 1; }
+# The server runs from this checkout too, so its packages follow the pull.
+( cd "$ROOT/../.." && bun install ) || { notify "Update stopped: couldn't install the server's packages. Details in ~/Library/Logs/OpenCode/fork-update.log"; exit 1; }
 "$HERE/dev.sh" "$@" || { notify "Update stopped: the new version didn't build. Details in ~/Library/Logs/OpenCode/fork-update.log"; exit 1; }
 echo "== $(date '+%F %T') done"
