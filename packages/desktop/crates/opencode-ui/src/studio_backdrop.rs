@@ -86,6 +86,13 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
         let width = smoothstep(0.07 * (1.0 - lf * 0.3), 0.0, abs(fx));
         light = light + mix(star_c, vec3<f32>(1.0), 0.4) * streak * width * lit * (0.55 - lf * 0.13) * tune.y;
     }
+    // Over a chat (look.z) the field is a layer above the transcript: paint only the light,
+    // see-through everywhere else, so the conversation reads through it.
+    if (look.z > 0.5) {
+        let amt = clamp(max(light.r, max(light.g, light.b)) * look.x, 0.0, 1.0);
+        let ink = select(vec3<f32>(0.22, 0.38, 0.80), vec3<f32>(0.78, 0.83, 0.96), dark);
+        return rune_from_srgb(vec4<f32>(ink, amt * 0.55));
+    }
     var col = base + light * look.x;
     if (!dark) {
         // On white, the same light is laid down as blue ink.

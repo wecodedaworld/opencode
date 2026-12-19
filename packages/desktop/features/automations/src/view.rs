@@ -65,7 +65,7 @@ fn empty_header(s: &dyn AutomationsHost, p: &Pal) -> El {
         .gap(8.0)
         .center_y()
         .child(s.collapsed_sidebar_slot())
-        .child(text(t!("automations.title")).key("automations-title").role("heading").level(1).font(SIDEBAR_TITLE).color(p.text).truncate());
+        .child(text(title(p)).key("automations-title").role("heading").level(1).font(SIDEBAR_TITLE).color(p.text).truncate());
     if s.header_window_drag() { bar.window_drag_thresholded() } else { bar }
 }
 
@@ -80,7 +80,7 @@ fn sidebar_header<H: AutomationsHost + 'static>(s: &H, p: &Pal, has_draft: bool)
         .pr(10.0)
         .center_y()
         .child(s.collapsed_sidebar_slot())
-        .child(text(t!("automations.title")).key("automations-title").role("heading").level(1).font(SIDEBAR_TITLE).color(p.text).truncate())
+        .child(text(title(p)).key("automations-title").role("heading").level(1).font(SIDEBAR_TITLE).color(p.text).truncate())
         .child(spacer());
     if s.header_window_drag() {
         title_row = title_row.window_drag_thresholded();
@@ -139,7 +139,7 @@ fn empty_state<H: AutomationsHost + 'static>(s: &H, p: &Pal, has_draft: bool) ->
     } else if loading {
         t!("automations.loading")
     } else {
-        t!("automations.empty.title")
+        if p.studio.is_some() { "Nothing scheduled yet" } else { t!("automations.empty.title") }
     };
     let glyph = if loading {
         Loader::new().size(16.0).build(&kit(p))
@@ -175,4 +175,9 @@ fn empty_state<H: AutomationsHost + 'static>(s: &H, p: &Pal, has_draft: bool) ->
     }
 
     col().w_full().grow(1.0).shrink().min_h(0.0).center().child(inner)
+}
+
+/// Studio's sidebar calls this page Scheduled, so its heading says the same.
+fn title(p: &Pal) -> &'static str {
+    if p.studio.is_some() { "Scheduled" } else { t!("automations.title") }
 }

@@ -164,9 +164,19 @@ const themes = readdirSync(join(dir, "themes"))
       const out: Record<string, string> = {}
       if (id !== "oc-2") for (const k of V2) out[k] = resolve(combined, `v2-${k}`)
       for (const k of V1) out[k] = resolve(combined, k)
+      // A theme's own `studio-*` colours (the Studio theme's bubble, composer, send and menu),
+      // read by `opencode_ui::studio::Ink`; stock themes have none and keep the stock look.
+      for (const [k, v] of studioTokens(variant)) out[k] = combined[k] ? resolve(combined, k) : hex(v)
       return out
     }
     return { id, name: names[id] ?? theme.name, light: mode(false), dark: mode(true) }
   })
 
 console.log(JSON.stringify(themes, null, 1))
+
+function studioTokens(node: unknown): [string, string][] {
+  if (!node || typeof node !== "object") return []
+  return Object.entries(node).flatMap(([k, v]): [string, string][] =>
+    typeof v === "string" ? (k.startsWith("studio-") ? [[k, v]] : []) : studioTokens(v),
+  )
+}
