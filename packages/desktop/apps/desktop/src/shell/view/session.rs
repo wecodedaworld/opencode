@@ -356,7 +356,12 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, w
         .min_h(0.0)
         .w_full()
         .children(header_overlay)
-        .child(transcript_wrap.child(content));
+        .child(transcript_wrap.child(content))
+        // Studio lays a quiet, click-through star field over the conversation (under the header).
+        .children(p.studio.is_some().then(|| {
+            let seed = header_target.bytes().fold(0u64, |h, b| h.wrapping_mul(31).wrapping_add(u64::from(b)));
+            opencode_ui::studio_backdrop::backdrop(None, p.bg_base, p.dark, seed, opencode_ui::studio_backdrop::Look::Chat, !*s.appearance_state.reduced_motion)
+        }));
     // In the narrow layout the wide sticky header (which hosts `find-bar`) is hidden, so mount
     // the Find bar as a full-width strip directly above the timeline (#2792).
     let narrow_find = (s.narrow() && !with_header)

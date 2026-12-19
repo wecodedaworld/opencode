@@ -124,6 +124,8 @@ pub struct Pal {
     pub diff: DiffInk,
     /// The rest of Desktop's v2 semantic tokens, each theme's own.
     pub v2: V2,
+    /// The Studio theme's own colours; `None` in every stock theme.
+    pub studio: Option<crate::studio::Ink>,
 }
 
 impl Pal {
@@ -473,6 +475,8 @@ fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool
     let diff_del = if themed { c("syntax-diff-delete") } else { danger };
     let code_bg = c("background-stronger");
     let pick = |d: &str, l: &str| c(if dark { d } else { l });
+    let studio = crate::studio::Ink::from_theme(&t);
+    let lift = |far: f32| if studio.is_some() { crate::studio::elevation(dark, far) } else { elevation(&c, dark, far) };
     let hex = |h: &str| hex_or(h, text);
     // `highlight-theme.tsx:13,27,31,56,61` and `resolve.ts:368,405` resolve plain code, diff base
     // ink, `variable.parameter`, and `syntax-regexp` from each theme's resolved `--text-base`
@@ -543,7 +547,7 @@ fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool
         ring: pick("alpha-light-16", "alpha-dark-12"),
         shadow: pick("alpha-dark-30", "alpha-dark-8"),
         shadow_far: pick("alpha-dark-30", "alpha-dark-4"),
-        raised: elevation(&c, dark, 2.0), floating: elevation(&c, dark, 8.0), overlay: elevation(&c, dark, 16.0),
+        raised: lift(2.0), floating: lift(8.0), overlay: lift(16.0), studio,
         frost: t.alpha(c("background-bg-base"), 0.92), success, danger,
         warning: c("state-fg-warning"), bg_accent,
         interactive: c("icon-interactive-base"), search_bg: t.alpha(layer2, 0.6),
@@ -795,6 +799,14 @@ fn kit_from(p: &Pal) -> Kit {
     // The system contrast theme (`forced-colors: active`): fields draw a text-colour edge and
     // focus as a ring in its highlight, the accent there (opencode#65100).
     k.forced = is_contrast(p.theme).then_some(p.bg_accent);
+    if let Some(ink) = p.studio {
+        // Studio's kit popovers and menus take its menu grey.
+        k.c.layer_01 = ink.menu;
+        // Studio: rounder controls and flat buttons, as Codex draws them.
+        k.radius = crate::studio::KIT_RADIUS;
+        k.elevation.button_neutral.clear();
+        k.elevation.button_contrast.clear();
+    }
     k
 }
 

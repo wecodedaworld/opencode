@@ -423,9 +423,11 @@ fn header_in_with_toggle(
         Some(info) => plugins::header_actions(s, p, info, t, compact, scope, precomputed_ctx),
         None => Vec::new(),
     };
+    let gauge = info.and_then(|i| plugins::studio_gauge(s, p, i, t, scope, precomputed_ctx));
     let actions = with_session_scoped(scope, info, "header-actions-", "header-actions", |k| row().key(k))
         .ml(6.0)
-        .gap(8.0)
+        // Studio packs its tool buttons into one tight group beside the side-panel toggle.
+        .gap(if p.studio.is_some() { 0.0 } else { 8.0 })
         .center_y()
         .no_window_drag()
         .children(status_el)
@@ -434,13 +436,27 @@ fn header_in_with_toggle(
         // Pulled back over its gap, so with the side region open it takes no room at all: the
         // actions end 12 from the header's end, as Desktop's do.
         .children(s.fixture_run.stage.is_none().then(|| {
-            let slot = el().key("header-side-slot").ml(-8.0).h(28.0);
+            // Studio spaces the side-panel toggle like its other tool buttons, 28 apart.
+            let slot = el().key("header-side-slot").ml(if p.studio.is_some() { 2.0 } else { -8.0 }).h(28.0);
             if scope.is_empty() {
                 crate::panels::view::header_slot_width(s, reserve_side, slot)
             } else {
                 slot.w(if reserve_side { 36.0 } else { 0.0 })
             }
         }));
+    // Studio pins its gauge to the header's centre, out of the flow, and stops the title short of
+    // it, so the header's fit sees the title's true room (from the last layout's widths).
+    let gauge_key = scoped(scope, "studio-gauge");
+    let (crumbs, gauge) = match gauge {
+        Some(g) => {
+            let bar_w = rune::memo::layout_with(&header_key(scope), |r| sanitize_width(r[2])).flatten().unwrap_or(0.0);
+            let gauge_w = rune::memo::layout_with(&gauge_key, |r| sanitize_width(r[2])).flatten().unwrap_or(200.0);
+            let left = ((bar_w - gauge_w) / 2.0).max(0.0);
+            let pinned = row().key(gauge_key.as_str()).pin(Some(left), Some(10.0), None, None).no_window_drag().child(g);
+            (crumbs.max_w((left - 22.0).max(120.0)), Some(pinned))
+        }
+        None => (crumbs, None),
+    };
     let bar = row()
         .key(header_key(scope))
         .w_full()
@@ -455,7 +471,9 @@ fn header_in_with_toggle(
         })
         .child(collapsed_slot(s))
         .child(crumbs)
+        .children(gauge.is_some().then(|| el().key("studio-gauge-room").grow(1.0)))
         .child(actions)
+        .children(gauge)
         .children(scope.is_empty().then(|| el().key(ANCHOR).size(0.0, 28.0).pin(None, Some(10.0), Some(inset_end), None)));
     let bar = if super::chrome::chrome().sidebar_header() { bar.window_drag_thresholded() } else { bar };
     // Mounted as a pinned top overlay sibling of `timeline-area` (while `header-sticky-spacer`

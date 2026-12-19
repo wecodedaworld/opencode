@@ -175,7 +175,7 @@ pub enum DialogKind { Form, List }
 
 pub fn dialog_card(p: &Pal, kind: DialogKind) -> El {
     let fill = match kind { DialogKind::Form => p.layer1, DialogKind::List => p.bg_base };
-    col().role("dialog").radius(12.0).fill(fill).elevate(p.overlay)
+    col().role("dialog").radius(crate::studio::DIALOG_RADIUS).fill(fill).elevate(p.overlay)
         .motion(rune::Spring::NONE)
 }
 
@@ -192,12 +192,15 @@ pub fn danger_surface(p: &Pal, button: El) -> El {
 /// lay `--submit-hover` and `overlay-contrast-pressed` over it. Without anything to send it
 /// is disabled: the same button at 40% (`submit.css:74-80`), with no hover.
 pub fn submit_button(p: &Pal, live: bool) -> El {
-    submit_surface(el().key("submit").role("button").size(28.0, 28.0).radius(6.0).center(), p, live)
+    submit_surface(el().key("submit").role("button").size(28.0, 28.0).radius(crate::studio::SUBMIT_RADIUS).center(), p, live)
 }
 
 /// Foreground ink for [`submit_button`] / [`submit_surface`] against `surface`: blends to 40%
 /// when disabled, matching `.opacity(0.4)` without allocating an isolated GPU layer.
 pub fn submit_ink(p: &Pal, surface: Color, live: bool) -> Color {
+    if let Some(ink) = p.studio {
+        return if live { ink.send_ink } else { crate::palette::over(surface, ink.send_ink, 0.55) };
+    }
     if live { p.q.submit_text } else { crate::palette::over(surface, p.q.submit_text, 0.4) }
 }
 
@@ -207,6 +210,15 @@ pub fn submit_surface(base: El, p: &Pal, live: bool) -> El {
     let dim = |c: Color| c.alpha(c.a * a);
     let shadow = |y: f32, blur: f32, spread: f32, color: Color, inset: bool| Shadow { y, blur, spread, color: dim(color), inset, ..Shadow::default() };
     let (white, black) = (Color::WHITE, Color::BLACK);
+    if let Some(ink) = p.studio {
+        // Studio: a flat accent circle, no rim or top light.
+        // Solid blue even with nothing to send; only the arrow dims.
+        let b = base.fill(ink.send).motion(Spring::NONE).motion_intent(MotionIntent::CUT);
+        if !live {
+            return not_allowed(b.disabled(true).focusable(false), true);
+        }
+        return b.hover(white.alpha(0.1)).press(black.alpha(0.2)).focus_default(p);
+    }
     let elevation = if p.dark {
         vec![
             shadow(1.0, 2.0, 0.0, black.alpha(0.4), false),

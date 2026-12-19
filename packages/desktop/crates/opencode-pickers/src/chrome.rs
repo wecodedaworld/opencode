@@ -21,7 +21,7 @@ pub(crate) fn ghost_with(p: &Pal, key: &str, label: El, chevron: bool, open: boo
         .pr(if room { 7.0 } else { 11.0 })
         .gap(4.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::studio::pill(p, 6.0))
         .hover(p.hover)
         .press(p.pressed)
         .hover_motion(INSTANT, INSTANT)

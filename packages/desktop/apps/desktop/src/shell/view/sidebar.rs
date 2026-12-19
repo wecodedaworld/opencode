@@ -13,6 +13,8 @@ pub(crate) mod list_stamp;
 mod peek_chrome;
 pub(crate) mod pinned_area;
 pub(crate) mod pins;
+mod projects;
+pub(crate) use projects::section as projects_section;
 pub(crate) mod row_motion;
 pub(crate) mod rows;
 pub(crate) mod section_head;
@@ -46,7 +48,7 @@ pub(super) const FADE_FLOOR: f32 = 0.5;
 /// faint until hovered or pressed, their keys as keycap chips at the row's end on hover or
 /// keyboard focus (`titlebar.tsx` SidebarAction, `recently-closed-tabs-menu.tsx`).
 pub(super) fn action_row(p: &Pal, key: &str, glyph: &'static Icon, label: &str, keys: Vec<String>, pressed: bool) -> El {
-    let ink = if pressed { p.text } else { p.faint };
+    let ink = if pressed { p.text } else { p.studio.map_or(p.faint, |studio| studio.row_text) };
     // `text-[13px] leading-[var(--line-height-compact)]` (no negative tracking), fading out where it doesn't fit.
     let font = TextStyle::new(13.0, 440.0).lh(16.0);
     let name = || section_head::fade(text(label).font(font).color(ink).group_color(p.text), font);
@@ -406,6 +408,7 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
             let sections = crate::plugin_host::sidebar_section_slots(s, p);
             (!sections.is_empty()).then(|| col().key("plugin-sidebar-sections").w_full().mt(10.0).gap(8.0).children(sections))
         })
+        .children(show_actions.then(|| projects::section(s, p)).flatten())
         .children(show_actions.then(|| el().key("tabs-gap").w_full().h(16.0)))
         // The history header reads sidebar_w to decide which buttons fit. Its resize must
         // not rebuild the session list, whose rows only need the new layout constraints.
@@ -469,7 +472,8 @@ fn actions(p: &Pal, home: bool, automations_open: bool) -> Vec<El> {
     let automations = action_row(p, "vertical-tabs-automations", &crate::automations::CLOCK, t!("automations.title"), vec![], automations_open)
         .matched(super::titlebar::NAV_AUTOMATIONS).matched_crop().motion(GLIDE)
         .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx));
-    vec![new, home, search, automations]
+    // Studio's home is the new chat, so New session stands for it.
+    if p.studio.is_some() { vec![new, search, automations] } else { vec![new, home, search, automations] }
 }
 
 /// The sidebar's list: shares `App::nav_surface` with `App::nav_order` so rendered order and

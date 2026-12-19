@@ -73,7 +73,7 @@ pub(super) fn shell(s: &App, cx: &mut Cx<App>) -> El {
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .radius(10.0)
+        .radius(opencode_ui::studio::PANEL_RADIUS)
         .fill(p.bg_base)
         .elevate(p.raised)
         .clip_soft(0.0)

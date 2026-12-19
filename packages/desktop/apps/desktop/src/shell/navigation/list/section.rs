@@ -215,7 +215,10 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
             hdr = if tray {
                 hdr.child(title_el).child(count_badge(sec.hidden_sessions.len() + sec.rows.len())).child(spacer())
             } else {
-                hdr.children(leading).child(title_el).children(collapsed_count).child(spacer())
+                // Studio shows the fold with a chevron, as its Projects heading does.
+                let chevron = (p.studio.is_some() && sec.collapsible)
+                    .then(|| icon(if sec.collapsed { &ic::CHEVRON_RIGHT } else { &ic::CHEVRON_DOWN }, 12.0).color(p.icon_muted));
+                hdr.children(leading).child(title_el).children(chevron).children(collapsed_count).child(spacer())
             };
             (hdr, hdr_end) = section_head::end(s, p, hdr, end, marked, options && !tray, sec.collapsed);
         }

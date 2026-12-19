@@ -511,9 +511,17 @@ fn shell(s: &App, cx: &mut Cx<App>, zoom: f32) -> El {
     // side insets the frame reaches the screen's edge and the page (`panel`) sits inside them.
     let sw = opencode_ui::style::settled_software();
     let surface = |frame: El| {
-        let frame = frame.grow(1.0).shrink().min_w(0.0).min_h(0.0).ml(sb.panel_inset_x).mt(chrome().top()).mr(sb.panel_inset_x).mb(sb.panel_mb)
-            .fill(p.bg_base).elevate(p.raised);
-        let frame = if sb.narrow_bleed_x { frame.corners([10.0, 10.0, 0.0, 0.0]) } else { frame.radius(10.0) };
+        // Studio: the frame runs flush to the window's edges, rounded only where it meets the sidebar.
+        let flush = p.studio.is_some() && !sb.narrow_bleed_x;
+        let frame = if flush {
+            frame.grow(1.0).shrink().min_w(0.0).min_h(0.0).mt(chrome().main_top()).fill(p.bg_base)
+        } else {
+            frame.grow(1.0).shrink().min_w(0.0).min_h(0.0).ml(sb.panel_inset_x).mt(chrome().top()).mr(sb.panel_inset_x).mb(sb.panel_mb)
+                .fill(p.bg_base).elevate(p.raised)
+        };
+        let frame = if flush {
+            frame.corners([opencode_ui::studio::PANEL_CORNER, 0.0, 0.0, 0.0])
+        } else if sb.narrow_bleed_x { frame.corners([opencode_ui::studio::PANEL_RADIUS, opencode_ui::studio::PANEL_RADIUS, 0.0, 0.0]) } else { frame.radius(opencode_ui::studio::PANEL_RADIUS) };
         if sw {
             let frame = frame.motion(Spring::NONE).motion_snaps();
             if switching { frame.raise() } else { frame }

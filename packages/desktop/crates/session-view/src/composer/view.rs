@@ -58,7 +58,7 @@ fn apply_card_surface_in(
     };
     underlay
         .fill(composer_fill(p))
-        .elevate(p.raised)
+        .elevate(opencode_ui::studio::composer_lift(p))
         .clip_soft(0.0)
 }
 

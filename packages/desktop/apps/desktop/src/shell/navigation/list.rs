@@ -277,6 +277,9 @@ pub fn view(s: &App, p: &Pal) -> El {
         auto_active,
     );
     let actions = rune::memo("nav-sessions-actions", actions_ver, || {
+        if p.studio.is_some() {
+            return super::studio_nav::actions(p, auto_active);
+        }
         let new_btn = action_btn(p, "nav-new", &ic::EDIT, t!("command.session.new"), false);
         let home = action_btn(p, "nav-home", &crate::view::sidebar::pinned_area::SESSIONS_STACK, t!("home.title"), home_active);
         let search = action_btn(p, "nav-search", &ic::MAGNIFYING_GLASS, t!("command.session.search"), false);
@@ -285,9 +288,10 @@ pub fn view(s: &App, p: &Pal) -> El {
             .w_full()
             .gap(3.0)
             .child(new_btn.on_press(|s: &mut App, tx: &mut Tx| s.new_session(tx)))
-            .child(home.on_press(|s: &mut App, tx: &mut Tx| {
+            // Studio's home is the new chat, so New session stands for it.
+            .children(p.studio.is_none().then(|| home.on_press(|s: &mut App, tx: &mut Tx| {
                 s.toggle_home(tx);
-            }))
+            })))
             .child(search.on_press(App::open_session_search))
             .child(automations.on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx)))
     });
@@ -344,7 +348,8 @@ pub fn view(s: &App, p: &Pal) -> El {
         while i < lines.len() {
             let sec_idx = lines[i].sec();
             let section = &list_view.sections[sec_idx as usize];
-            if section.kind == SectionKind::Pinned {
+            // Studio's New row stands for the new-session drafts, so their rows aren't listed.
+            if section.kind == SectionKind::Pinned || (p.studio.is_some() && section.kind == SectionKind::Drafts) {
                 while i < lines.len() && lines[i].sec() == sec_idx {
                     i += 1;
                 }
@@ -464,7 +469,9 @@ pub fn view(s: &App, p: &Pal) -> El {
         .child(actions)
         // The same 10 pt below the actions whether pins or the first heading come next.
         .child(el().key("nav-actions-gap").h(10.0))
+        .children(crate::view::sidebar::projects_section(s, p))
         .child(panes)
+        .children(p.studio.is_some().then(|| super::studio_nav::account(s, p)))
 }
 
 /// A person's own section's header: side tabs' header, folded by this list.
@@ -481,8 +488,12 @@ fn user_header(s: &App, p: &Pal, sec: &Section, id: &str, name: &str) -> El {
     })
 }
 
-fn action_btn(p: &Pal, key: &'static str, glyph: &'static rune::Icon, label: &'static str, pressed: bool) -> El {
-    let ink = if pressed { p.text } else { p.faint };
+pub(super) fn action_btn(p: &Pal, key: &'static str, glyph: &'static rune::Icon, label: &'static str, pressed: bool) -> El {
+    let ink = match p.studio {
+        _ if pressed => p.text,
+        Some(studio) => studio.row_text,
+        None => p.faint,
+    };
     row()
         .key(key)
         .role("button")

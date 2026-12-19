@@ -48,7 +48,7 @@ const DOT_BOX = Object.freeze({ w: 3, h: 3, center: true });
 const DOT = Object.freeze({ w: 1.125, h: 1.125, radius: 0.5625, fill: "icon-weak" });
 const DIVIDER = Object.freeze({ w: "full", h: 0.5, fill: "border-base" });
 const ITEM = Object.freeze({ w: "full", gap: 16, px: 16 });
-const TRACK = Object.freeze({ w: "full", h: 8, radius: 2, fill: "surface-3", clip: true });
+const TRACK = Object.freeze({ w: "full", h: 8, radius: 4, fill: "surface-3", clip: true });
 
 const money = limits.money;
 view.money = money;
@@ -148,7 +148,7 @@ function track(fill, isReached) {
     const f = Math.min(Math.max(fill, 0), 1);
     const ink = isReached ? "status-danger-strong" : "surface-inverse";
     return ui.row(TRACK, [
-        ui.box({ h: 8, grow: f, fill: ink }),
+        ui.box({ h: 8, grow: f, radius: 4, fill: ink }),
         ui.spacer({ grow: 1 - f }),
     ]);
 }

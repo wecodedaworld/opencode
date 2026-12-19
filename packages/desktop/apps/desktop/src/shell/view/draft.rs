@@ -122,7 +122,10 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
     // on Frame 1 so there is zero vertical jump.
     let fallback_h = (panel_h > 0.0).then(|| if *s.diag.debug { (panel_h - 28.0).max(0.0) } else { panel_h });
     let draft_h = rune::memo::layout_with("draft", |r| r[3]).or(fallback_h);
-    let above_h = draft_h.map(|h| (0.25375 * h - 48.0).max(0.0));
+    // Studio sits its greeting and composer lower, near the middle, as Codex's home does.
+    let studio = p.studio.is_some();
+    let above_h = draft_h.map(|h| if studio { (0.38 * h - 48.0 - GREETING_H).max(0.0) } else { (0.25375 * h - 48.0).max(0.0) });
+    let max_w = if studio { 720.0 } else { 880.0 };
     // Isolate `draft-composer` from raw `panel_sz`: only the folder path visibility
     // (`width > 560.0`) depends on panel width, so wide-window sidebar toggles still update
     // `egg::view::wordmark` with exact `width` (preserving `#3720` splash alignment and egg
@@ -136,13 +139,13 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
     }
     let wrap = rune::region_with("draft-composer", (composer_stamp(s, p), show_folder), || {
         let primary = if missing {
-            crate::location_missing::panel(s, p).max_w(880.0)
+            crate::location_missing::panel(s, p).max_w(max_w)
         } else if !egg
             && let Some(slot) = s.kernel.slots.try_untracked(&super::composer::COMPOSER_EDITOR_REGION)
         {
-            composer_retained(s, p, &slot.draft_region).max_w(880.0)
+            composer_retained(s, p, &slot.draft_region).max_w(max_w)
         } else {
-            composer(s, p).max_w(880.0)
+            composer(s, p).max_w(max_w)
         };
         let location_inputs = (
             super::shell_region_stamp(p),
@@ -192,8 +195,8 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
     let content = col()
         .key("draft-content")
         .w_full()
-        .max_w(880.0)
-        .child(crate::egg::view::wordmark(s, p, width, above_h.map(|a| 48.0 + a), p.dark))
+        .max_w(max_w)
+        .child(if studio { greeting(p) } else { crate::egg::view::wordmark(s, p, width, above_h.map(|a| 48.0 + a), p.dark) })
         .children((!draft_pills.is_empty()).then(|| {
             row().key("activity-lane").w_full().mt(16.0).mb(-24.0).gap(6.0).center_y().children(draft_pills)
         }))
@@ -218,6 +221,14 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
     let root = root.children(crate::egg::view::under(s).into_iter().flatten());
     let header = row().key("header").h(48.0).pl(14.0).center_y().child(collapsed_slot(s));
     let header = if chrome().sidebar_header() { header.window_drag_thresholded() } else { header };
+    // Studio animates a star field behind its home; each new chat gets its own sky.
+    let root = root.children(studio.then(|| {
+        let seed = match &*s.route {
+            Route::Draft(id) => id.bytes().fold(0u64, |h, b| h.wrapping_mul(31).wrapping_add(u64::from(b))),
+            _ => 0,
+        };
+        opencode_ui::studio_backdrop::backdrop(Some([width, panel_h]), p.bg_base, p.dark, seed, opencode_ui::studio_backdrop::Look::Home, !*s.appearance_state.reduced_motion)
+    }));
     let root = root
         .child(header)
         .child(above)
@@ -227,4 +238,17 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
     #[cfg(not(target_arch = "wasm32"))]
     let root = root.children(crate::egg::view::over(s, p));
     root
+}
+
+/// Studio's greeting line's height.
+const GREETING_H: f32 = 36.0;
+
+/// Studio's home greeting in place of the wordmark, as Codex greets a new chat.
+fn greeting(p: &Pal) -> El {
+    row()
+        .key("studio-greeting")
+        .w_full()
+        .h(GREETING_H)
+        .center()
+        .child(text("What should we build today?").font(rune::TextStyle::new(28.0, 440.0).lh(GREETING_H)).color(p.text))
 }

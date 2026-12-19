@@ -361,12 +361,14 @@ fn build_pill(
     };
     let end_clear = END_CLEAR + tail_extra;
     let show_draft = m.has_draft && !is_editing && drag_count.is_none();
-    let font = TextStyle { weight: UI_MED.weight, tracking: 0.0, ..UI };
-    let ink = if m.active { p.text } else if m.picked { p.muted } else { p.faint };
+    // Studio: 14 pt regular titles, as Codex lists them.
+    let font = if p.studio.is_some() { TextStyle { size: 14.0, line_height: 18.0, tracking: 0.0, ..UI } } else { TextStyle { weight: UI_MED.weight, tracking: 0.0, ..UI } };
+    let ink = match p.studio { _ if m.active => p.text, Some(studio) => studio.row_text, None if m.picked => p.muted, None => p.faint };
     let make_label = || text(m.face.title.clone()).font(font).color(ink).grow(1.0).shrink().a11y_hidden().dir(rune::Direction::Auto);
     // Actions (Recent's `inline_actions`) show on hover left of the slot's ✕; with none turned on,
     // the row is as it always was.
-    let has_avatar = m.draft || (!bare && m.line2.design.tile());
+    // Studio lists sessions as plain titles, without project tiles.
+    let has_avatar = m.draft || (!bare && p.studio.is_none() && m.line2.design.tile());
     let acts_end = SLOT_END + SLOT + tail_extra + ACTION_GAP;
     // When the 42×20 touch pair is active, trim trailing inline actions that would collide with
     // the leading avatar at narrow sidebar widths (all actions stay in the row's context menu).

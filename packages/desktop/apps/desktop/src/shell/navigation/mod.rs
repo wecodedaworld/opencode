@@ -12,6 +12,7 @@ pub mod model;
 pub(crate) mod pin_drag;
 pub(crate) mod row;
 pub(crate) mod row_actions;
+mod studio_nav;
 pub mod source;
 pub(crate) mod subagents;
 pub mod tabs;

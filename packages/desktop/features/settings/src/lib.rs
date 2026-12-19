@@ -201,7 +201,7 @@ impl Default for Settings {
             text_renderer: TextRenderer::default(),
             renderer: Renderer::default(),
             terminal_font: 3,
-            ui_font: 0,
+            ui_font: 1,
             code_font: 0,
             ui_font_name: String::new(),
             code_font_name: String::new(),
@@ -343,7 +343,8 @@ impl Settings {
             text_renderer: TextRenderer::parse(v["textRenderer"].as_str()),
             renderer: Renderer::parse(v["renderer"].as_str()),
             terminal_font: v["terminalFont"].as_u64().map_or(3, |i| (i as usize).min(TERMINAL_FONTS.len() - 1)),
-            ui_font: font_index(&UI_FONTS, ui_font),
+            // This fork defaults to SF Pro, the system font Codex uses.
+            ui_font: ui_font.map_or(1, |_| font_index(&UI_FONTS, ui_font)),
             code_font: font_index(&CODE_FONTS, code_font),
             ui_font_name: custom_name(&UI_FONTS, ui_font),
             code_font_name: custom_name(&CODE_FONTS, code_font),

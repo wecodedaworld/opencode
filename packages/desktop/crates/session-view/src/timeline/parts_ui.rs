@@ -23,16 +23,18 @@ pub(super) fn user_bubble_shell(
     below: bool,
     glow: f32,
 ) -> BubbleChrome {
+    // Studio: a blue pill (`opencode_ui::studio`); stock: a grey card.
+    let (r, pad_x) = if p.studio.is_some() { (opencode_ui::studio::BUBBLE_RADIUS, opencode_ui::studio::BUBBLE_PAD_X) } else { (10.0, 12.0) };
     let (top, end) = (
-        if above { 4.0 } else { 10.0 },
-        if below { 4.0 } else { 10.0 },
+        if above { 4.0 } else { r },
+        if below { 4.0 } else { r },
     );
-    let fill = if pending { p.layer1 } else { p.layer2 };
+    let fill = match p.studio { Some(ink) if !pending => ink.bubble, _ if pending => p.layer1, _ => p.layer2 };
     let mut bubble = col()
         .key("bubble")
-        .px(12.0)
+        .px(pad_x)
         .pt(8.0)
-        .corners([10.0, top, end, 10.0])
+        .corners([r, top, end, r])
         .fill(fill)
         .hover_group_focus()
         // The bubble stays in the timeline's direction, so its tightened corners always face the
@@ -46,7 +48,7 @@ pub(super) fn user_bubble_shell(
                 .absolute(0.0, 0.0)
                 .w_full()
                 .h_full()
-                .corners([10.0, top, end, 10.0])
+                .corners([r, top, end, r])
                 .fill(lift.alpha(0.1))
                 .opacity(glow)
                 .opacity_motion(INSTANT),

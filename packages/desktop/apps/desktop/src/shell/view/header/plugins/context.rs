@@ -216,6 +216,15 @@ pub(super) fn context_button(
             // Light-mode `faint` drops to ~3.1:1 on white; lift metric digits to `muted` (`ui_nodes.rs:311`).
             let faint_digit = if !p.dark { p.muted } else { p.faint };
 
+            if p.studio.is_some() {
+                let btn = studio_gauge(p, percent)
+                    .key(btn_key)
+                    .label(label.as_ref())
+                    .on_press(toggle_context_panel);
+                let inner = row().key(scoped(scope, "session-header-context")).center_y().child(btn);
+                return if scope.is_empty() { row().center_y().child(inner) } else { inner };
+            }
+
             let mut btn = row()
                 .key(btn_key)
                 .role("button")
@@ -360,7 +369,39 @@ fn compact_progress_circle(p: &Pal, percent: u32) -> El {
         out = out.child(place(icon(track, RING_SIZE).color(p.q.layer4)));
     }
     if let Some(arc) = arc {
-        out = out.child(place(icon(arc, RING_SIZE).color(p.icon)));
+        out = out.child(place(icon(arc, RING_SIZE).color(if p.studio.is_some() { p.accent } else { p.icon })));
     }
     out
+}
+
+/// Studio's context gauge: a ring and the share of the chat's context window in use. Past 60%
+/// both turn red. Spend and tokens live in Usage, not here.
+fn studio_gauge(p: &Pal, percent: u32) -> El {
+    // Warning red, the one colour Studio allows besides blue, and only for this.
+    let red = rune::Color::srgb(0xe5484d);
+    let warn = percent >= 60;
+    let (track, arc) = ring_icons(14.0, 2.0, percent.min(100));
+    let place = |e: El| e.pin(Some(0.0), Some(0.0), None, None);
+    let mut ring = el().size(18.0, 18.0);
+    if let Some(track) = track {
+        ring = ring.child(place(icon(track, 18.0).color(p.text.alpha(0.16))));
+    }
+    if let Some(arc) = arc {
+        ring = ring.child(place(icon(arc, 18.0).color(if warn { red } else { p.accent })));
+    }
+    row()
+        .role("button")
+        .help(format!("Context window: {percent}% full. Click for details."))
+        .h(28.0)
+        .pl(6.0)
+        .pr(10.0)
+        .gap(7.0)
+        .center_y()
+        .radius(14.0)
+        .fill(if warn { red.alpha(0.16) } else { p.text.alpha(0.06) })
+        .hover(if warn { red.alpha(0.24) } else { p.text.alpha(0.1) })
+        .press(p.text.alpha(0.14))
+        .hover_motion(INSTANT, INSTANT)
+        .child(ring)
+        .child(text(format!("{percent}%")).font(TextStyle::new(12.5, 600.0).lh(18.0).features("\"tnum\"")).color(if warn { red.mix(p.text, 0.35) } else { p.text }))
 }

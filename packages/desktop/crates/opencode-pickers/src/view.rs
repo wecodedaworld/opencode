@@ -441,7 +441,7 @@ fn agent_icon_face(p: &Pal, name: &str, open_here: bool, uses_drawer: bool) -> E
         })
         .expanded(open_here)
         .size(28.0, 28.0)
-        .radius(6.0)
+        .radius(opencode_ui::studio::pill(p, 6.0))
         .center()
         .motion(Spring::NONE)
         .focus_inset(p)

@@ -58,7 +58,7 @@ pub(super) fn search_field<S: PopupHost + 'static>(s: &S, p: &Pal, placeholder: 
         .pr(8.0)
         .gap(6.0)
         .center_y()
-        .radius(6.0)
+        .radius(crate::studio::field_radius(p, 6.0))
         .hover(if typed || edit.focused { rune::Color::TRANSPARENT } else { p.hover })
         .child(rune::icon(&ic::MAGNIFYING_GLASS, 16.0).color(p.icon_muted))
         .child(input);
@@ -128,7 +128,7 @@ fn edit_field<S: PopupHost + 'static>(s: &S, p: &Pal, label: &str, field: super:
         .pr(6.0)
         .gap(6.0)
         .center_y()
-        .radius(6.0)
+        .radius(crate::studio::field_radius(p, 6.0))
         .child((field.lead)(s, p))
         .child(input);
     row().key("popup-search-wrap").w_full().padding(4.0).child(line)

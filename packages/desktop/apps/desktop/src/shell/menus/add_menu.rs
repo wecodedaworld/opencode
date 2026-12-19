@@ -491,7 +491,8 @@ pub fn trigger(s: &App, p: &Pal) -> El {
         .expanded(open)
         .size(28.0, 28.0)
         .mr(2.0)
-        .radius(6.0)
+        // Studio: a round button, as Codex's.
+        .radius(if p.studio.is_some() { 14.0 } else { 6.0 })
         .center()
         .focus_inset(p)
         .hover_motion(session_view::style::INSTANT, session_view::style::INSTANT)
@@ -571,7 +572,7 @@ pub fn menu(s: &App, p: &Pal) -> Option<[El; 2]> {
     let mut menu = col()
         .key("add-menu").role("menu").label_static(t!("ui.common.add"))
         .focusable(true).tab_index(-1).no_focus_ring()
-        .above("add", 6.0).min_w(180.0).padding(2.0).radius(6.0).fill(p.layer1).elevate(p.floating)
+        .above("add", 6.0).min_w(180.0).padding(if p.studio.is_some() { 6.0 } else { 2.0 }).radius(opencode_ui::studio::menu_radius(p, 6.0)).fill(opencode_ui::studio::menu_fill(p, p.layer1)).elevate(p.floating)
         .transition(crate::popover::motion::transition(&s.diag.knobs, rune::Side::Top, rune::Align::Start))
         .instant_changes().on_key(App::add_key).on_press(|_: &mut App| {});
     if let Some(pk) = active_plugin {
@@ -586,7 +587,7 @@ pub fn menu(s: &App, p: &Pal) -> Option<[El; 2]> {
         let active = active_plugin.is_none() && s.kernel.slots.get(&ADD_MENU).active() == Some(item);
         menu = menu.child(
             with_prefixed_key("add-", item.key(), |k| row().key(k)).role("menuitem").label(item.label())
-                .h(28.0).w_full().pl(12.0).pr(6.0).gap(8.0).center_y().radius(4.0)
+                .h(28.0).w_full().pl(12.0).pr(6.0).gap(8.0).center_y().radius(opencode_ui::studio::menu_row_radius(p, 4.0))
                 .fill(if active { p.hover } else { Color::TRANSPARENT }).press(p.pressed)
                 .on_hover_change(move |s: &mut App, inside, tx: &mut Tx| {
                     if inside && s.kernel.slots.get(&ADD_MENU).open() { tx.instant(); s.add_menu(MenuEvent::Lit(item), tx); }
@@ -607,7 +608,7 @@ pub fn menu(s: &App, p: &Pal) -> Option<[El; 2]> {
         for (pkey, title, enabled, glyph) in plugin_add {
             let p_active = active_plugin == Some(pkey.as_str());
             let mut r = with_prefixed_key("add-plugin-", &pkey, |k| row().key(k)).role("menuitem").label(title.clone()).disabled(!enabled)
-                .h(28.0).w_full().pl(12.0).pr(6.0).gap(8.0).center_y().radius(4.0)
+                .h(28.0).w_full().pl(12.0).pr(6.0).gap(8.0).center_y().radius(opencode_ui::studio::menu_row_radius(p, 4.0))
                 .fill(if p_active { p.hover } else { Color::TRANSPARENT });
             if enabled {
                 let (pkey_hover, pkey_run) = (pkey.clone(), pkey.clone());

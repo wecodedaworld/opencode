@@ -493,8 +493,17 @@ pub fn active() -> usize {
     if idx < all().len() { idx } else { 0 }
 }
 
+/// Whether Studio is the active theme: it also reshapes Home into a new chat, as Codex's home.
+pub fn studio_active() -> bool {
+    all().get(active()).is_some_and(|t| t.id == "studio")
+}
+
 pub fn set_active(id: &str) {
     let next = index(id);
+    // Studio draws Lucide's outline icons in place of OpenCode's own.
+    rune::text::set_icon_swap((id == "studio").then_some(crate::studio_icons::swap as fn(&rune::Icon) -> Option<&'static rune::Icon>));
+    // and folds code in replies down to a one-line chip.
+    crate::studio_code::fold(id == "studio");
     #[cfg(not(target_arch = "wasm32"))]
     ACTIVE.with(|a| a.set(next));
     #[cfg(target_arch = "wasm32")]

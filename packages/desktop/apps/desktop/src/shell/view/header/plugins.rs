@@ -209,10 +209,13 @@ pub(super) fn header_actions(
     scope: &str,
     precomputed: Option<ContextSnapshot>,
 ) -> Vec<El> {
-    let ctx_el = native_enabled(s, "context")
+    // Studio centres its usage gauge in the header ([`studio_gauge`]), apart from the actions.
+    let ctx_el = (p.studio.is_none() && native_enabled(s, "context"))
         .then(|| context_button(s, p, info, t, compact, scope, precomputed))
         .flatten();
-    let det_el = native_enabled(s, "details")
+    // Studio trades the session-details button for quick tools: the built-in browser and terminal.
+    let studio = p.studio.is_some();
+    let det_el = (!studio && native_enabled(s, "details"))
         .then(|| details_button(s, p, info, scope))
         .flatten();
 
@@ -223,8 +226,58 @@ pub(super) fn header_actions(
     ordered.extend(ctx_el.map(|el| (CONTEXT_ORDER, el)));
     ordered.extend(det_el.map(|el| (DETAILS_ORDER, el)));
     ordered.extend(plugin_els);
+    if studio {
+        ordered.push((DETAILS_ORDER, tool_button(p, &scoped(scope, "studio-browser"), &BROWSER_ICON, "Open browser", open_browser)));
+        ordered.push((DETAILS_ORDER + 1, tool_button(p, &scoped(scope, "studio-terminal"), &TERMINAL_ICON, "Open terminal", |s, tx| s.toggle_terminal(tx))));
+    }
     ordered.sort_by_key(|(order, _)| *order);
     ordered.into_iter().map(|(_, el)| el).collect()
+}
+
+/// Lucide `globe` and `square-terminal` (ISC licence, lucide.dev).
+static BROWSER_ICON: rune::Icon = rune::Icon {
+    name: "studio-header-browser",
+    view: 24.0,
+    body: r#"<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></g>"#,
+};
+static TERMINAL_ICON: rune::Icon = rune::Icon {
+    name: "studio-header-terminal",
+    view: 24.0,
+    body: r#"<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/></g>"#,
+};
+
+fn tool_button(p: &Pal, key: &str, glyph: &'static rune::Icon, label: &str, press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(label)
+        .help(label)
+        .size(28.0, 28.0)
+        .center()
+        .radius(8.0)
+        .hover(p.hover)
+        .press(p.pressed)
+        .hover_motion(INSTANT, INSTANT)
+        .on_press(press)
+        .child(icon(glyph, 16.0).color(p.icon))
+}
+
+/// Opens a blank page in the built-in browser, in this chat's side panel.
+fn open_browser(app: &mut App, tx: &mut Tx) {
+    let sid = app.active_session_id().map(str::to_owned);
+    app.show_pane_tab(tx, |app| app.open_new_browser_tab_for_session(sid.as_deref(), "about:blank", None, true));
+}
+
+/// Studio's usage gauge, which its header sets in the middle rather than among the actions.
+pub(super) fn studio_gauge(
+    s: &App,
+    p: &Pal,
+    info: &SessionInfo,
+    t: Option<&Transcript>,
+    scope: &str,
+    precomputed: Option<ContextSnapshot>,
+) -> Option<El> {
+    (p.studio.is_some() && native_enabled(s, "context")).then(|| context_button(s, p, info, t, false, scope, precomputed)).flatten()
 }
 
 #[inline]

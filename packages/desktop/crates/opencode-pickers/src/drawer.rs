@@ -219,7 +219,7 @@ fn action<S: PickerHost>(p: &Pal, a: ModelAction) -> El {
 fn menu<S: PickerHost>(s: &S, p: &Pal, kind: Kind) -> El {
     let selected = s.picker_current(kind);
     s.picker_items().into_iter().fold(
-        col().key("picker-drawer-menu").w_full().gap(2.0).padding(2.0).radius(6.0).fill(if p.dark { p.layer1 } else { p.bg_base }).elevate(p.raised),
+        col().key("picker-drawer-menu").w_full().gap(2.0).padding(2.0).radius(opencode_ui::studio::menu_radius(p, 6.0)).fill(opencode_ui::studio::menu_fill(p, if p.dark { p.layer1 } else { p.bg_base })).elevate(p.raised),
         |card, item| {
             let pick = item.key.clone();
             let on = item.key == selected;

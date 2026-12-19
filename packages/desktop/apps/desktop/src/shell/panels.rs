@@ -175,8 +175,11 @@ impl PanelsHost for App {
             c.bottom,
         )
             .hash(&mut h);
+        // Studio's main panel runs flush from `main_top`; the side toggle and strips follow it.
+        let studio_flush = opencode_ui::themes::studio_active() && !c.narrow;
+        studio_flush.hash(&mut h);
         PanelChrome {
-            top: c.top(),
+            top: if studio_flush { c.main_top() } else { c.top() },
             foot: c.foot(),
             stamp: h.finish(),
         }

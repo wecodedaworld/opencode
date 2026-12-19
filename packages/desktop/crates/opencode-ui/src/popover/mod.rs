@@ -86,7 +86,7 @@ impl Look {
 
     /// The surface's corners: concentric with a row's highlight.
     pub fn radius(&self) -> f32 {
-        self.inset + self.row_radius
+        self.inset + self.row_radius + crate::studio::MENU_RADIUS_EXTRA
     }
 
     /// Touch-aware row height: expands compact `MENU`-height (`<= 28 pt`) rows to
@@ -185,7 +185,7 @@ fn surface_shell(p: &Pal, look: Look, key: String, label: String) -> El {
         .role("menu")
         .label(label)
         .radius(look.radius())
-        .fill(p.layer1)
+        .fill(p.studio.map_or(p.layer1, |ink| ink.menu))
         .elevate(p.floating)
         .clip_soft(0.0)
         .transition(Transition::none())
@@ -737,7 +737,7 @@ fn composer_popup_inner<H: 'static>(
     };
     let frame = match style {
         ComposerPopupStyle::ListSurface => surface::<H>(p, LIST, spec.key, spec.label),
-        ComposerPopupStyle::ComposerRaised => col().elevate(p.raised).key(spec.key).radius(10.0).fill(crate::style::composer_fill(p)),
+        ComposerPopupStyle::ComposerRaised => col().elevate(p.raised).key(spec.key).radius(crate::studio::COMPOSER_RADIUS).fill(crate::style::composer_fill(p)),
     };
     frame
         .role("listbox").label(spec.label).above("composer", 8.0).w(spec.width).clip_soft(0.0).transition(Transition::none())

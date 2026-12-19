@@ -250,7 +250,8 @@ fn render_session_row(
     let design = Design::of(shown, under_project, under_server);
     let nesting = nesting_of(design, under_project);
     // Subagents nest under their parent's tile instead of repeating it.
-    let tile = design.tile() && !under_project && sr.depth == 0;
+    // Studio's session rows are words only, as Codex's; projects carry the icons.
+    let tile = design.tile() && !under_project && sr.depth == 0 && p.studio.is_none();
     let stacked = design.two_line() || sr.hidden_until_reply;
     let target_mark = Target::on(&info.server, &info.id, Spot::Row);
     let marked = s.kernel.slots.get(&crate::session_menu::MENUS).on.as_ref() == Some(&target_mark);
@@ -335,8 +336,10 @@ fn render_session_row(
             let title_color = match () {
                 _ if sr.archived => p.faint,
                 _ if highlighted => p.text,
+                // Studio's idle rows are already bright, so unread steps up to full white.
+                _ if unread && p.studio.is_some() => p.text,
                 _ if unread => p.muted,
-                _ => p.faint,
+                _ => p.studio.map_or(p.faint, |studio| studio.row_text),
             };
             let meta = if highlighted { p.muted } else { p.faint };
             let title_font = TITLE;

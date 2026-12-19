@@ -353,6 +353,11 @@ impl App {
 
 /// Home: every server's projects and their sessions by day.
     pub(crate) fn open_home(&mut self, tx: &mut Tx) {
+        // Studio's home is a new chat with a greeting, as Codex's.
+        if opencode_ui::themes::studio_active() {
+            self.new_session(tx);
+            return;
+        }
         self.go_home(tx);
         *self.gestures.home_open = true;
     }
