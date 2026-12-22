@@ -16,6 +16,7 @@ use rune_update::trust::{MacTeamPolicy, SignatureMode, TrustPolicy, WindowsPubli
 
 #[cfg(target_os = "linux")]
 use crate::config_os::{linux_package_name, linux_wm_class};
+use crate::fork::FORK;
 
 /// Channel bundle IDs eligible for macOS team updates (`packages/desktop/src/main/identity.ts`).
 pub const TEAM_BUNDLE_ID: &str = match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
@@ -164,6 +165,9 @@ pub(crate) fn is_nix_install() -> bool {
 }
 
 pub(crate) fn active_service_url() -> String {
+    if let Some(fork) = FORK {
+        return fork.url();
+    }
     debug_feed().unwrap_or_else(|| DEFAULT_SERVICE_URL.to_owned())
 }
 
@@ -318,7 +322,7 @@ pub(crate) fn build_updater_config() -> RuneUpdaterConfig {
     let windows_publisher = {
         #[cfg(windows)]
         {
-            if loopback_debug {
+            if loopback_debug || FORK.is_some() {
                 WindowsPublisherPolicy::Disabled
             } else {
                 WindowsPublisherPolicy::AnyOf(
@@ -336,11 +340,16 @@ pub(crate) fn build_updater_config() -> RuneUpdaterConfig {
     };
 
     // Keep Ed25519 verification disabled until Anomaly embeds a real verifying public key so
-    // enabling manifest signing server-side never bricks installed clients.
+    // enabling manifest signing server-side never bricks installed clients. A fork's releases are
+    // trusted by its own key alone (`fork.rs`).
+    let (ed25519_public_keys, signature_mode) = match FORK {
+        Some(fork) => (vec![fork.key], SignatureMode::Required),
+        None => (Vec::new(), SignatureMode::Disabled),
+    };
     cfg.trust = TrustPolicy {
-        ed25519_public_keys: Vec::new(),
-        signature_mode: SignatureMode::Disabled,
-        enforce_monotonic_sequence: false,
+        ed25519_public_keys,
+        signature_mode,
+        enforce_monotonic_sequence: FORK.is_some(),
         mac_team,
         windows_publisher,
     };
@@ -348,6 +357,9 @@ pub(crate) fn build_updater_config() -> RuneUpdaterConfig {
 }
 
 pub(crate) fn build_feed(service: &str, feed_channel: &str) -> Arc<dyn Feed> {
+    if let Some(fork) = FORK {
+        return Arc::new(fork.feed());
+    }
     let unified = is_unified_service(service);
     let artifact = if unified { "desktop" } else { "desktop-rune" };
     let protocol = if unified {
