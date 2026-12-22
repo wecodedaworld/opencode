@@ -1,7 +1,7 @@
 name: release-fork
 
 # Installers and updates for a fork's own OpenCode desktop app. A push to the branch below builds
-# the app with the fork's own server for Linux and Windows, starts both on clean machines, then
+# the app with the fork's own server for Linux, starts it on clean machines, then
 # publishes a signed GitHub release that installed copies update to
 # (`packages/desktop/features/updater/src/fork.rs`).
 #
@@ -43,17 +43,15 @@ jobs:
         with:
           bun-version: 1.4.4
           cache: "false"
-      - name: Build the server for Linux and Windows
+      - name: Build the server
         working-directory: packages/cli
         env:
           BUN_COMPILE_RELEASE: bun-v1.4.4
           GH_TOKEN: ${{ github.token }} # read-only; raises the rate limit for Bun release downloads
         run: |
           mkdir -p "$RUNNER_TEMP/server"
-          for target in linux windows; do
-            OPENCODE_TARGET="$target-x64-baseline" bun run script/build.ts --skip-web-ui
-            cp "dist/cli-$target-x64-baseline/bin/"opencode* "$RUNNER_TEMP/server/"
-          done
+          OPENCODE_TARGET=linux-x64-baseline bun run script/build.ts --skip-web-ui
+          cp dist/cli-linux-x64-baseline/bin/opencode "$RUNNER_TEMP/server/"
           # Prints "<name> v<version>".
           reported=$("$RUNNER_TEMP/server/opencode" --version | tail -1)
           [ "${reported##* v}" = "$OPENCODE_VERSION" ] || { echo "::error::The server reports '$reported', not $OPENCODE_VERSION"; exit 1; }
@@ -117,40 +115,6 @@ jobs:
           compression-level: 0
           retention-days: 7
 
-  windows:
-    needs: server
-    runs-on: windows-2025
-    timeout-minutes: 240
-    steps:
-      - *checkout
-      - *server
-      - name: Install build tools
-        shell: bash
-        run: |
-          (cd packages/desktop && rustup toolchain install)
-          command -v nasm > /dev/null || { choco install nasm -y --no-progress; echo 'C:\Program Files\NASM' >> "$GITHUB_PATH"; }
-      - name: Set the version
-        working-directory: packages/desktop
-        shell: bash
-        run: apps/desktop/scripts/set-crate-version.sh "$PWD" "$OPENCODE_RUNE_VERSION"
-      - name: Build and package
-        working-directory: packages/desktop
-        shell: pwsh
-        run: |
-          $env:OPENCODE_RUNE_CLI_BIN = "$env:RUNNER_TEMP\server\opencode.exe"
-          apps/installer/scripts/package.ps1 -Out "$env:RUNNER_TEMP\raw" -Arch x64 -Profile release-thin
-          New-Item -ItemType Directory "$env:RUNNER_TEMP\out" | Out-Null
-          $stem = "$env:RUNNER_TEMP\raw\OpenCode-Rune-$env:OPENCODE_RUNE_VERSION-windows-x64"
-          Move-Item "$stem-setup.exe" "$env:RUNNER_TEMP\out\OpenCode-windows-x64-setup.exe"
-          Move-Item "$stem.tar.zst" "$env:RUNNER_TEMP\out\OpenCode-windows-x64.tar.zst"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: windows
-          path: ${{ runner.temp }}/out
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
-
   try-linux:
     needs: linux
     strategy:
@@ -171,26 +135,8 @@ jobs:
           name: try-${{ matrix.os }}
           path: ${{ runner.temp }}/shots
 
-  try-windows:
-    needs: windows
-    runs-on: windows-2025
-    timeout-minutes: 20
-    steps:
-      - *checkout
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: windows
-          path: ${{ runner.temp }}/app
-      - shell: pwsh
-        run: .github/release/fork/try-windows.ps1 -Mode start -App "$env:RUNNER_TEMP\app" -Version $env:OPENCODE_VERSION -Shots "$env:RUNNER_TEMP\shots"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: try-windows
-          path: ${{ runner.temp }}/shots
-
   publish:
-    needs: [try-linux, try-windows]
+    needs: try-linux
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: release
@@ -202,8 +148,7 @@ jobs:
       - *checkout
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: "{linux,windows}"
-          merge-multiple: true
+          name: linux
           path: ${{ runner.temp }}/out
       - name: Build the signing tool
         working-directory: packages/desktop
@@ -219,8 +164,7 @@ jobs:
           cd "$RUNNER_TEMP/out"
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$OPENCODE_VERSION"
           targets=()
-          for pair in windows-x64-zst=OpenCode-windows-x64.tar.zst windows-x64-setup=OpenCode-windows-x64-setup.exe \
-            linux-x64-appimage=OpenCode-linux-x64.AppImage linux-x64-zst=OpenCode-linux-x64.tar.zst linux-x64-deb=OpenCode-linux-x64.deb; do
+          for pair in linux-x64-appimage=OpenCode-linux-x64.AppImage linux-x64-zst=OpenCode-linux-x64.tar.zst linux-x64-deb=OpenCode-linux-x64.deb; do
             targets+=(--target "$pair@$url/${pair#*=}")
           done
           "$RUNNER_TEMP/tool/bin/rune-update-sign" manifest --app opencode-rune --artifact desktop --channel dev \
@@ -236,8 +180,6 @@ jobs:
           sha256sum -- * > SHA256SUMS
           echo "previous=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // ""')" >> "$GITHUB_OUTPUT"
           cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
-          **Windows:** download `OpenCode-windows-x64-setup.exe` and open it. Windows may say it doesn't know the publisher: choose More info, then Run anyway.
-
           **Linux:** download `OpenCode-linux-x64.AppImage`, allow it to run as a program in its Properties, and open it.
 
           The app updates itself from here. Every update is signed, and one with a wrong signature is refused.
@@ -266,26 +208,4 @@ jobs:
         if: always()
         with:
           name: update-linux
-          path: ${{ runner.temp }}/shots
-
-  update-windows:
-    needs: publish
-    if: needs.publish.outputs.previous != ''
-    runs-on: windows-2025
-    timeout-minutes: 30
-    steps:
-      - *checkout
-      - name: Download the previous release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          PREVIOUS: ${{ needs.publish.outputs.previous }}
-        run: gh release download "$PREVIOUS" --pattern 'OpenCode-windows-x64-setup.exe' --dir "$RUNNER_TEMP/app"
-      - shell: pwsh
-        run: .github/release/fork/try-windows.ps1 -Mode update -App "$env:RUNNER_TEMP\app" -Version $env:OPENCODE_VERSION -Shots "$env:RUNNER_TEMP\shots"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: update-windows
           path: ${{ runner.temp }}/shots
