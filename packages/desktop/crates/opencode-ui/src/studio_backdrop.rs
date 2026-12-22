@@ -2,7 +2,7 @@
 //! faint blue haze. Drawn live by one GPU fragment shader, so it costs no
 //! images, video, downloads or memory. Home shows it in full; a chat shows a quiet version.
 
-use rune::{El, ElementShader, el};
+use rune::{El, ElementShader, Live, el};
 
 /// Where the field is shown, which sets how much of it shows.
 #[derive(Clone, Copy)]
@@ -62,7 +62,7 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     let look = u_rune.params[4];
     let tune = u_rune.params[5];
     let dark = look.w > 0.5;
-    let t = u_rune.time + look.y;
+    let t = u_rune.params[6].x + look.y;
     // tune: x haze amount, y star brightness, z star density, w 1 keeps the haze to the edges.
     let neb = fbm(uv * 1.6 + vec2<f32>(t * 0.008, t * 0.005));
     let edge = mix(1.0, smoothstep(0.3, 0.0, in.uv.y) + smoothstep(0.7, 1.0, in.uv.y) * 0.6, tune.w);
@@ -105,9 +105,10 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
 "#;
 
 /// The rain over `base` (the surface it replaces): `size` points large, or pinned to fill
-/// its parent when `None`. `seed` gives each chat its own sky; `moving` runs the animation (off for
-/// reduced motion, leaving a still frame).
-pub fn backdrop(size: Option<[f32; 2]>, base: rune::Color, dark: bool, seed: u64, look: Look, moving: bool) -> El {
+/// its parent when `None`. `seed` gives each chat its own sky; `fallen` is how many seconds the rain
+/// has fallen, moved on by the app (`None` for reduced motion, leaving a still frame). Not the
+/// shader clock: every step redraws the whole window, and the clock steps for as long as it shows.
+pub fn backdrop(size: Option<[f32; 2]>, base: rune::Color, dark: bool, seed: u64, look: Look, fallen: Option<&Live<f32>>) -> El {
     let strength = if dark { 0.9 } else { 0.8 };
     let overlay = matches!(look, Look::Chat);
     let tune = match look {
@@ -121,8 +122,11 @@ pub fn backdrop(size: Option<[f32; 2]>, base: rune::Color, dark: bool, seed: u64
         .uniform_vec4(STAR)
         .uniform_vec4([strength, (seed % 97) as f32 * 3.0, if overlay { 1.0 } else { 0.0 }, if dark { 1.0 } else { 0.0 }])
         .uniform_vec4(tune)
-        .clock(moving)
         .hide_while_compiling();
+    let shader = match fallen {
+        Some(t) => shader.live_f32(t),
+        None => shader.uniform_f32(0.0),
+    };
     // Over a chat the field is a click-through layer above the timeline, which paints opaque.
     let field = if overlay { el().key("studio-backdrop").inert().a11y_hidden().shader(shader) } else { el().key("studio-backdrop").fill(base).shader(shader) };
     match size {

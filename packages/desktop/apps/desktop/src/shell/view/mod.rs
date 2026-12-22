@@ -332,8 +332,8 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
             changed |= crate::plugin_host::ui::titlebar_pill::on_window_focus(s, focused, tx);
             if !changed && rune::tracked::current_mutation_epoch() == epoch_before && crate::plugin_host::epoch() == plugin_before {
                 tx.live_only();
-                // A live-only focus change skips the usual poll. Ready has no timer of its own.
-                if focused && was_blurred && crate::dictation::is_active(s) {
+                // A live-only focus change skips the usual poll. Ready and the rain have no timer of their own.
+                if focused && was_blurred && (crate::dictation::is_active(s) || rain::every(s).is_some()) {
                     tx.request_poll();
                 }
             }

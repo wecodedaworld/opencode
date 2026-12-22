@@ -683,6 +683,7 @@ pub(crate) fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     // so sticky-fade crossings never wait on `SKIP_TIMELINE_QUIET` (80 ms) or get skipped when
     // another system already set `app_changed = true`.
     let app_changed = app_changed | crate::view::pose::poll_sticky_fade(s);
+    crate::view::rain::poll(s, now, tx);
     if let Some(sp) = skip_plan { ensure_tick_frame(s).skip_plan.set(Some(sp)); }
     drop(poll_mode_guard);
     let tail_span = crate::shell::perf::spans::POLL_PERSIST_TAIL;

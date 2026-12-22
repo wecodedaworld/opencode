@@ -246,6 +246,7 @@ pub(crate) fn rest_all(s: &mut App, tx: &mut rune::Tx) -> bool {
     slice::cancel_on_rest(s, tx);
     crate::rune_mcp::on_rest(s, tx);
     reset_on_rest(s);
+    crate::view::library::on_rest(s);
     #[cfg(target_arch = "wasm32")]
     let mode = if is_window_hidden(s) {
         crate::shell::tab_hibernate::hibernate_hidden(s);

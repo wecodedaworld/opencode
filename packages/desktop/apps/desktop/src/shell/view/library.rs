@@ -7,11 +7,13 @@
 //! keeps this fork's footprint off the ~60 places that match on `Route`. [`FullPage`] says which of
 //! the two that route shows.
 
+use std::cell::OnceCell;
 use std::path::Path;
 use std::rc::Rc;
 
 use opencode_kernel::Slot;
 use rune::{Color, El, TextStyle, Tx, col, el, row, spacer, text};
+use rustc_hash::FxHashMap;
 
 use crate::App;
 use crate::palette::Pal;
@@ -33,18 +35,35 @@ pub(crate) enum FullPage {
     Library,
 }
 
-/// Finding the files: nothing yet, a worker walking folders, or what it found and when.
+/// Finding the files: nothing yet, a worker walking folders (over the last scan's files, if any),
+/// the same worker drawing previews for the files it listed, or all of it done and when.
 #[derive(Default)]
 enum Scan {
     #[default]
     Idle,
-    Running,
+    Walking { last: Option<Rc<[Item]>> },
+    Previewing { items: Rc<[Item]> },
     Ready { items: Rc<[Item]>, at_ms: i64 },
+}
+
+impl Scan {
+    /// The files to show, however far the scan has got.
+    fn items(&self) -> Option<&Rc<[Item]>> {
+        match self {
+            Scan::Idle => None,
+            Scan::Walking { last } => last.as_ref(),
+            Scan::Previewing { items } | Scan::Ready { items, .. } => Some(items),
+        }
+    }
 }
 
 enum Event {
     Opened { now_ms: i64 },
-    Found { items: Rc<[Item]>, now_ms: i64 },
+    Listed { items: Rc<[Item]> },
+    Previewed { at: usize, thumb: rune::Pixels },
+    Finished { now_ms: i64 },
+    /// The app came to rest with the page closed.
+    Rested,
 }
 
 #[derive(PartialEq, Eq)]
@@ -56,16 +75,32 @@ enum Effect {
 /// Opening the page rescans once its last result is a minute old; a scan in flight is left be.
 fn step(scan: &mut Scan, event: Event) -> Effect {
     match (&*scan, event) {
-        (Scan::Running, Event::Opened { .. }) => Effect::None,
+        (Scan::Walking { .. } | Scan::Previewing { .. }, Event::Opened { .. }) => Effect::None,
         (Scan::Ready { at_ms, .. }, Event::Opened { now_ms }) if now_ms - at_ms < RESCAN_MS => Effect::None,
         (_, Event::Opened { .. }) => {
-            *scan = Scan::Running;
+            *scan = Scan::Walking { last: scan.items().cloned() };
             Effect::StartScan
         }
-        (_, Event::Found { items, now_ms }) => {
+        (_, Event::Listed { items }) => {
+            *scan = Scan::Previewing { items };
+            Effect::None
+        }
+        (Scan::Previewing { items }, Event::Previewed { at, thumb }) => {
+            if let Some(item) = items.get(at) {
+                _ = item.thumb.set(thumb);
+            }
+            Effect::None
+        }
+        (_, Event::Finished { now_ms }) => {
+            let items = scan.items().cloned().unwrap_or_else(|| Rc::from([]));
             *scan = Scan::Ready { items, at_ms: now_ms };
             Effect::None
         }
+        (Scan::Ready { .. }, Event::Rested) => {
+            *scan = Scan::Idle;
+            Effect::None
+        }
+        (_, Event::Previewed { .. } | Event::Rested) => Effect::None,
     }
 }
 
@@ -95,7 +130,7 @@ struct Item {
     modified_ms: i64,
     session: Box<str>,
     chat: Box<str>,
-    thumb: Option<rune::Pixels>,
+    thumb: OnceCell<rune::Pixels>,
 }
 
 /// Opens the Library page (sidebar's Library row).
@@ -118,8 +153,16 @@ pub(crate) fn showing(s: &App) -> bool {
     s.kernel.slots.get(&LIBRARY).page == FullPage::Library
 }
 
+/// Lets go of the previews (up to ~60 MB) once the app rests with the page closed.
+pub(crate) fn on_rest(s: &mut App) {
+    let open = *rune::Tracked::untracked(&s.route) == crate::Route::Automations && s.kernel.slots.untracked(&LIBRARY).page == FullPage::Library;
+    if !open && matches!(s.kernel.slots.untracked(&LIBRARY).scan, Scan::Ready { .. }) {
+        step(&mut s.kernel.slots.get_mut(&LIBRARY).scan, Event::Rested);
+    }
+}
+
 /// Collects each chat's folder and running window on this thread, walks the folders on a
-/// worker, and hands the result back.
+/// worker, and hands back the files, then their previews a few at a time.
 fn start_scan(s: &mut App) {
     let mut sources: Vec<Source> = Vec::new();
     for info in s.sessions.iter().filter(|i| i.parent.as_deref().is_none() && !i.directory.is_empty()) {
@@ -133,14 +176,36 @@ fn start_scan(s: &mut App) {
             }),
         }
     }
+    // Files unchanged since the last scan keep its previews.
+    let known: FxHashMap<Box<str>, i64> = s
+        .kernel
+        .slots
+        .untracked(&LIBRARY)
+        .scan
+        .items()
+        .map(|items| items.iter().filter(|i| i.thumb.get().is_some()).map(|i| (i.path.clone(), i.modified_ms)).collect())
+        .unwrap_or_default();
     let deliver = s.deliverer();
     let spawned = std::thread::Builder::new().name("library-scan".into()).spawn(move || {
         let found = scan(&sources);
+        let to_draw: Vec<(usize, Box<str>)> = found
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.kind == Kind::Image && &*f.ext != "svg")
+            .take(MAX_THUMBS)
+            .filter(|(_, f)| known.get(&f.path) != Some(&f.modified_ms))
+            .map(|(at, f)| (at, f.path.clone()))
+            .collect();
         deliver(Box::new(move |s: &mut App, tx: &mut Tx| {
+            let scan = &mut s.kernel.slots.get_mut(&LIBRARY).scan;
+            let last: FxHashMap<(&str, i64), &rune::Pixels> = scan
+                .items()
+                .map(|items| items.iter().filter_map(|i| Some(((&*i.path, i.modified_ms), i.thumb.get()?))).collect())
+                .unwrap_or_default();
             let items: Rc<[Item]> = found
                 .into_iter()
                 .map(|f| Item {
-                    thumb: f.rgba.map(|rgba| rune::Pixels::from_rgba(THUMB_PX, THUMB_PX, rgba)),
+                    thumb: last.get(&(&*f.path, f.modified_ms)).map_or_else(OnceCell::new, |&px| OnceCell::from(px.clone())),
                     path: f.path,
                     name: f.name,
                     ext: f.ext,
@@ -150,15 +215,34 @@ fn start_scan(s: &mut App) {
                     chat: f.chat,
                 })
                 .collect();
-            let now_ms = *s.now_ms;
-            step(&mut s.kernel.slots.get_mut(&LIBRARY).scan, Event::Found { items, now_ms });
+            step(scan, Event::Listed { items });
             tx.settle();
+        }));
+        for batch in to_draw.chunks(PREVIEW_BATCH) {
+            let drawn: Vec<(usize, Vec<u8>)> = batch
+                .iter()
+                .filter_map(|(at, path)| {
+                    let bytes = std::fs::read(&**path).ok()?;
+                    Some((*at, rune::raster_rgba_cover(&bytes, THUMB_PX, rune::ImageLimits::default()).ok()?))
+                })
+                .collect();
+            deliver(Box::new(move |s: &mut App, tx: &mut Tx| {
+                let scan = &mut s.kernel.slots.get_mut(&LIBRARY).scan;
+                for (at, rgba) in drawn {
+                    step(scan, Event::Previewed { at, thumb: rune::Pixels::from_rgba(THUMB_PX, THUMB_PX, rgba) });
+                }
+                tx.settle();
+            }));
+        }
+        deliver(Box::new(|s: &mut App, _: &mut Tx| {
+            let now_ms = *s.now_ms;
+            step(&mut s.kernel.slots.get_mut(&LIBRARY).scan, Event::Finished { now_ms });
         }));
     });
     if spawned.is_err() {
         // Without a worker the page says it found nothing rather than spinning forever.
         let now_ms = *s.now_ms;
-        step(&mut s.kernel.slots.get_mut(&LIBRARY).scan, Event::Found { items: Rc::from([]), now_ms });
+        step(&mut s.kernel.slots.get_mut(&LIBRARY).scan, Event::Finished { now_ms });
     }
 }
 
@@ -183,7 +267,6 @@ struct Found {
     modified_ms: i64,
     session: Box<str>,
     chat: Box<str>,
-    rgba: Option<Vec<u8>>,
 }
 
 /// Thumbnail side in pixels: a 2x card.
@@ -192,6 +275,8 @@ const THUMB_PX: u32 = 360;
 const MAX_ITEMS: usize = 300;
 /// Only the newest this many get a decoded preview, bounding memory (~0.5 MB each).
 const MAX_THUMBS: usize = 120;
+/// Previews reach the page this many at a time, about a screenful a second.
+const PREVIEW_BATCH: usize = 6;
 /// A big folder stops being walked after this many entries.
 const MAX_ENTRIES: usize = 40_000;
 const MAX_DEPTH: usize = 6;
@@ -218,16 +303,12 @@ fn scan(sources: &[Source]) -> Vec<Found> {
                 modified_ms,
                 session: chat.id.clone(),
                 chat: chat.title.clone(),
-                rgba: None,
             });
         });
     }
     found.sort_unstable_by(|a, b| b.modified_ms.cmp(&a.modified_ms).then_with(|| a.path.cmp(&b.path)));
     found.dedup_by(|a, b| a.path == b.path);
     found.truncate(MAX_ITEMS);
-    for f in found.iter_mut().filter(|f| f.kind == Kind::Image && &*f.ext != "svg").take(MAX_THUMBS) {
-        f.rgba = std::fs::read(&*f.path).ok().and_then(|bytes| rune::raster_rgba_cover(&bytes, THUMB_PX, rune::ImageLimits::default()).ok());
-    }
     found
 }
 
@@ -286,6 +367,9 @@ const SUB: TextStyle = TextStyle::new(13.0, 440.0).lh(18.0);
 const NAME: TextStyle = TextStyle::new(13.0, 520.0).lh(16.0);
 const META: TextStyle = TextStyle::new(11.5, 440.0).lh(14.0);
 const GAP: f32 = 16.0;
+const ROW_GAP: f32 = GAP + 4.0;
+/// The name and chat lines under a preview.
+const CARD_TEXT_H: f32 = 44.0;
 const CARD_MIN: f32 = 200.0;
 
 /// The page: title, filters, and the grid (or what it's waiting on).
@@ -294,14 +378,14 @@ pub(crate) fn page(s: &App, p: &Pal, panel_sz: [f32; 2]) -> El {
     let width = (panel_sz[0] - 64.0).clamp(240.0, 1120.0);
     let header = row().key("library-header").w_full().h(48.0).pl(14.0).center_y().child(super::collapsed_slot(s));
     let header = if super::chrome().sidebar_header() { header.window_drag_thresholded() } else { header };
-    let body = match &lib.scan {
-        Scan::Idle | Scan::Running => message(p, "Looking through your chats…", ""),
-        Scan::Ready { items, .. } => {
-            let shown: Vec<&Item> = items.iter().filter(|i| matches(lib.filter, i.kind)).collect();
+    let body = match lib.scan.items() {
+        None => message(p, "Looking through your chats…", ""),
+        Some(items) => {
+            let shown: Vec<usize> = (0..items.len()).filter(|&i| matches(lib.filter, items[i].kind)).collect();
             if shown.is_empty() {
                 message(p, "Nothing here yet", "Images, documents and pages your chats make will show up here.")
             } else {
-                grid(s, p, &shown, width)
+                grid(*s.now_ms, p, items.clone(), shown, width)
             }
         }
     };
@@ -373,23 +457,34 @@ fn message(p: &Pal, title: &str, detail: &str) -> El {
         .children((!detail.is_empty()).then(|| text(detail.to_owned()).font(SUB).color(p.muted)))
 }
 
-fn grid(s: &App, p: &Pal, items: &[&Item], width: f32) -> El {
+/// The cards `shown` picks out of `items`, building only the rows in view.
+fn grid(now_ms: i64, p: &Pal, items: Rc<[Item]>, shown: Vec<usize>, width: f32) -> El {
     let cols = (((width + GAP) / (CARD_MIN + GAP)).floor() as usize).max(1);
     let card_w = (width - GAP * (cols as f32 - 1.0)) / cols as f32;
-    let now = *s.now_ms;
-    col().key("library-grid").w_full().gap(GAP + 4.0).children(items.chunks(cols).enumerate().map(|(r, chunk)| {
-        row()
-            .key(format!("library-row-{r}"))
-            .w_full()
-            .gap(GAP)
-            .children(chunk.iter().map(|item| card(p, item, card_w, now)))
-    }))
+    let rows = shown.len().div_ceil(cols);
+    let p = *p;
+    col().key("library-grid").w_full().growth(rune::GrowthSpec::default()).virtual_rows(
+        rows,
+        thumb_h(card_w) + CARD_TEXT_H + ROW_GAP,
+        |_: &App, r| format!("library-row-{r}").into(),
+        move |_: &App, r| {
+            let chunk = &shown[r * cols..((r + 1) * cols).min(shown.len())];
+            row()
+                .w_full()
+                .gap(GAP)
+                .pb(if r + 1 < rows { ROW_GAP } else { 0.0 })
+                .children(chunk.iter().map(|&i| card(&p, &items[i], card_w, now_ms)))
+        },
+    )
+}
+
+fn thumb_h(w: f32) -> f32 {
+    (w * 0.75).round()
 }
 
 fn card(p: &Pal, item: &Item, w: f32, now_ms: i64) -> El {
-    let h = (w * 0.75).round();
-    let tile = el().w(w).h(h).radius(12.0).fill(p.layer2).clip_soft(12.0);
-    let tile = match &item.thumb {
+    let tile = el().w(w).h(thumb_h(w)).radius(12.0).fill(p.layer2).clip_soft(12.0);
+    let tile = match item.thumb.get() {
         Some(px) => tile.pixels_fit(px, rune::SurfaceFit::Fill),
         None => tile.center().child(
             col()

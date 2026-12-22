@@ -1,5 +1,6 @@
 pub(crate) mod host;
 pub(crate) mod pose;
+pub(crate) mod rain;
 pub(crate) mod stamps;
 
 pub(crate) use host::CodeWrapState;
@@ -360,7 +361,7 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, w
         // Studio lays a quiet, click-through star field over the conversation (under the header).
         .children(p.studio.is_some().then(|| {
             let seed = header_target.bytes().fold(0u64, |h, b| h.wrapping_mul(31).wrapping_add(u64::from(b)));
-            opencode_ui::studio_backdrop::backdrop(None, p.bg_base, p.dark, seed, opencode_ui::studio_backdrop::Look::Chat, !*s.appearance_state.reduced_motion)
+            opencode_ui::studio_backdrop::backdrop(None, p.bg_base, p.dark, seed, opencode_ui::studio_backdrop::Look::Chat, rain::fallen(s))
         }));
     // In the narrow layout the wide sticky header (which hosts `find-bar`) is hidden, so mount
     // the Find bar as a full-width strip directly above the timeline (#2792).

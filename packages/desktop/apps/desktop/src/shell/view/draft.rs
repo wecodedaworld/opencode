@@ -230,7 +230,7 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
             Route::Draft(id) => id.bytes().fold(0u64, |h, b| h.wrapping_mul(31).wrapping_add(u64::from(b))),
             _ => 0,
         };
-        opencode_ui::studio_backdrop::backdrop(Some([width, panel_h]), p.bg_base, p.dark, seed, opencode_ui::studio_backdrop::Look::Home, !*s.appearance_state.reduced_motion)
+        opencode_ui::studio_backdrop::backdrop(Some([width, panel_h]), p.bg_base, p.dark, seed, opencode_ui::studio_backdrop::Look::Home, super::rain::fallen(s))
     }));
     let root = root
         .child(header)
