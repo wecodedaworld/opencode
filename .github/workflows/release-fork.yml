@@ -54,7 +54,9 @@ jobs:
             OPENCODE_TARGET="$target-x64-baseline" bun run script/build.ts --skip-web-ui
             cp "dist/cli-$target-x64-baseline/bin/"opencode* "$RUNNER_TEMP/server/"
           done
-          [ "$("$RUNNER_TEMP/server/opencode" --version | tail -1)" = "$OPENCODE_VERSION" ]
+          # Prints "<name> v<version>".
+          reported=$("$RUNNER_TEMP/server/opencode" --version | tail -1)
+          [ "${reported##* v}" = "$OPENCODE_VERSION" ] || { echo "::error::The server reports '$reported', not $OPENCODE_VERSION"; exit 1; }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: server
