@@ -20,5 +20,11 @@ git -C "$ROOT" pull --ff-only || { notify "Update stopped: the code on this Mac 
 mkdir -p "$HOME/.opencode/bin"
 cp "$ROOT/../cli/dist/cli-$(uname -s | tr A-Z a-z)-$(uname -m | sed s/x86_64/x64/)/bin/opencode" "$HOME/.opencode/bin/opencode.new" && mv -f "$HOME/.opencode/bin/opencode.new" "$HOME/.opencode/bin/opencode" || { notify "Update stopped: couldn't install the new server."; exit 1; }
 "$HOME/.opencode/bin/opencode" service stop || true
-"$HERE/dev.sh" "$@" || { notify "Update stopped: the new version didn't build. Details in ~/Library/Logs/OpenCode/fork-update.log"; exit 1; }
+# dev.sh gives the running app 10 s to quit before swapping it; if it needed longer, quit it
+# here with more time and install the already built binary.
+quit_app() {
+  osascript -e "quit app \"${OPENCODE_RUNE_APP_NAME:-OpenCode Dev}\"" >/dev/null 2>&1 || true
+  for _ in $(seq 1 120); do pgrep -f "/${OPENCODE_RUNE_APP_NAME:-OpenCode Dev}.app/Contents/MacOS/" >/dev/null || return 0; sleep 0.5; done
+}
+"$HERE/dev.sh" "$@" || { quit_app; "$HERE/dev.sh" "$@"; } || { notify "Update stopped: the new version didn't build. Details in ~/Library/Logs/OpenCode/fork-update.log"; exit 1; }
 echo "== $(date '+%F %T') done"
