@@ -14,6 +14,7 @@ The backend and work reliability matter more than a visual redesign. User-facing
 - Support two real modes with different tools and permissions:
   - **Knowledge / Professional:** research, writing, marketing analysis, and approved business connections such as Meta or GoHighLevel. Retain relevant API, MCP, and command-line tools, while excluding the software-development workflow by default.
   - **Build / Code:** software-development tools, project-file access, terminal commands, and relevant checks inside a sandbox.
+- Use one workspace with a clear mode switch. Each mode changes its tools and permissions.
 - Open in Knowledge / Professional mode by default, because most of the user's work is marketing and research.
 - Make the reliable backend the first priority: staged tasks, verification, compact durable progress, and resume without repeating completed work. Add broader integrations and UI changes later.
 - The coding workflow should be:
@@ -23,10 +24,18 @@ The backend and work reliability matter more than a visual redesign. User-facing
   4. Send small, clear, independent tasks to lower-cost agents in parallel where dependencies allow. Avoid overlapping work that would create conflicts or tangled code.
   5. Have a stronger model review the integrated result and route targeted fixes.
   6. If a check fails, retry with the same model at the next higher effort level, once per level. Escalate to a stronger model only when the current model reaches its highest effort.
+- Use a tidy core agent roster: Planner, Builder, Reviewer, plus optional specialists for research, data extraction, routine fixes, or cleanup. The user can assign a provider/model and budget to each role. Only the lead creates helpers; helpers do not create nested helpers.
+- Give code-writing helpers separate copies/worktrees and non-overlapping tasks. Use one pull request per coherent phase or independent feature, not per tiny task; the lead and checks review before integration.
 - Let routine work proceed automatically within the permissions already granted. Do not ask for approval on every tool call. Enforce safety limits in the backend rather than relying on the model to identify malicious actions.
+- Build mode requires a real container or VM boundary enforced outside the model. Current OpenCode docs say the default Build agent can access outside the workspace and shell commands use the host user's file, process, and network authority; scanning is best-effort. Reuse the permission system, but do not treat it as the sandbox.
+- Defend against prompt injection in layers: outside content is untrusted data, never a source of new permissions. Keep policy enforcement outside the model, protect secrets, sandbox file/process/network access, and apply the same rules to helpers. Aim to block unauthorized effects even if a model is influenced; do not promise perfect detection.
 - Provide adjustable permission choices such as **Always allow**, **Allow**, and **Ask**, scoped to connected apps/actions. Routine actions should default to **Always allow**. The exact meaning/duration of **Allow** still needs definition.
 - Always require approval before spending money, deleting data, changing credentials, publishing, or sending messages to leads or clients. For a campaign, show the recipients and message and ask once for approval for the batch.
 - In Build mode, approved connections and trusted software download sites can be used automatically. Unknown network destinations need approval.
+- Keep app credentials in a locked credential store, outside the repo and memory. The user should get a simple sign-in flow or one API-key field; the backend handles authentication details, and the model does not see raw keys.
+- Keep memory in three places: short user preferences, current facts/checkpoints for each repo, and a separate history archive that is not loaded in daily work. Replace stale active memory instead of stacking it. Ask when a new instruction conflicts with the current one.
+- Keep task checkpoints and context summaries condensed to important current information. Tool calls should be purposeful, reuse results, avoid repeating unchanged checks, and not repeat the same failed call at the same effort.
+- Verification should use existing project checks, run only checks relevant to each change, and record completed checks so they are not repeated without a relevant change.
 - Keep task progress in a small repo file so another cloud session can resume. Store the goal, stage status, checks already run, and next action; do not store credentials or private client data.
 - The user wants cloud sessions. Leave provider and hosting details (local Docker, Oracle Cloud, or another provider) to a later planning mode.
 - Let the user run their own skills with slash commands. Make manual runs reliable before adding scheduled runs. A scheduled skill pauses at an approval gate and asks the user before continuing.
@@ -42,14 +51,14 @@ The backend and work reliability matter more than a visual redesign. User-facing
 - A GUI for additional app connections and model accounts, after the skill flow.
 - Potentially connect OpenCode and Open Design later so work can pass between them.
 - Scheduled skill runs, after manual slash-command execution is reliable.
+- One workspace UI with a clear mode switch is the agreed direction; detailed visuals can be decided later.
 
 ## Open decisions for the next interview
 
-1. **Credential storage:** Decide how connected-app credentials are stored and kept from being exposed to model prompts. An encrypted vault with the model using tools without seeing raw keys is the current recommendation.
-2. **Checkpoint sync:** Progress belongs in the repo. Decide whether the harness should automatically commit and sync work at stage boundaries, and how to keep unfinished work separate from the main branch.
-3. **First milestone and success check:** The current recommendation is one small coding task in one repo, split into stages, verified, checkpointed, and resumed in a fresh cloud session without repeating completed checks.
-4. **Permission behavior:** Define how long **Allow** lasts, versus **Always allow**. The high-impact approval gates are already agreed.
-5. **Cloud setup:** The user asked to defer choosing a host/provider to a planning mode.
+1. **Checkpoint sync:** Progress belongs in the repo. Decide whether the harness should automatically commit and sync work at stage boundaries, and how to keep unfinished work separate from the main branch.
+2. **First milestone and success check:** The current recommendation is one small coding task in one repo, split into stages, verified, checkpointed, and resumed in a fresh cloud session without repeating completed checks.
+3. **Permission behavior:** Define how long **Allow** lasts, versus **Always allow**. The high-impact approval gates are already agreed.
+4. **Cloud setup:** The user asked to defer choosing a host/provider to a planning mode.
 
 ## Current repo state
 
@@ -59,4 +68,4 @@ The backend and work reliability matter more than a visual redesign. User-facing
 
 ## Resume instruction
 
-Continue the Grill Me interview from **Credential storage**. Keep questions short and in plain English. Do not start product implementation until the user has reviewed the first milestone and the remaining high-impact decisions are clear.
+The user asked to avoid questions that do not materially affect the plan. There is enough context to give the planning brief to a capable model. Keep only real open decisions in the brief. Do not start product implementation until the user has reviewed the first milestone and the remaining high-impact decisions are clear.
